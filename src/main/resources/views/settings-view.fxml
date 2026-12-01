@@ -16,7 +16,7 @@
             <VBox spacing="3" HBox.hgrow="ALWAYS">
                 <HBox alignment="CENTER_LEFT" spacing="10">
                     <Label text="Paramètres &amp; Environnement" styleClass="page-title"/>
-                    <Label fx:id="lblHeaderBadge" text="v0.1.7" styleClass="tag-badge"
+                    <Label fx:id="lblHeaderBadge" text="v0.1.8" styleClass="tag-badge"
                            style="-fx-background-color: -color-accent-subtle; -fx-text-fill: -color-accent-emphasis;"/>
                 </HBox>
                 <Label text="Configuration de l'application, gestion des données locales et diagnostic du système"

@@ -6,6 +6,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tk.tahri.eval.desktop.document.entities.blueprint.BlueprintAnswer;
+import tk.tahri.eval.desktop.document.entities.blueprint.BlueprintPage;
+import tk.tahri.eval.desktop.document.entities.blueprint.BlueprintPaperAssessment;
+import tk.tahri.eval.desktop.document.entities.blueprint.BlueprintQuestion;
+import tk.tahri.eval.desktop.document.entities.blueprint.QuestionState;
 import tk.tahri.eval.desktop.document.repositories.BlueprintPaperAssessmentRepository;
 import tk.tahri.eval.desktop.document.repositories.UncorrectedPageRepository;
 import tk.tahri.eval.desktop.exception.InvalidEvaluationStateException;
@@ -17,7 +22,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -199,6 +207,167 @@ public class EvaluationService {
         }
         evaluation.setQuestions(questions);
         return evaluationRepository.save(evaluation);
+    }
+
+    public record AnswerKeyUpdateResult(
+            Evaluation updatedEvaluation,
+            Question updatedQuestion,
+            int totalCopies,
+            int recalculatedCopies,
+            int changedScoresCount,
+            Set<String> impactedPageIds
+    ) {
+    }
+
+    /**
+     * Corrige a posteriori la clé de réponse (bonnes réponses cochées) d'une question
+     * pour une évaluation déjà imprimée ou archivée, propage la modification dans
+     * toutes les copies (blueprints) et recalcule immédiatement les états et scores
+     * des copies déjà scannées.
+     */
+    @Transactional
+    public AnswerKeyUpdateResult updateAnswerKeyAfterPrint(String evaluationId,
+                                                           String questionId,
+                                                           Map<String, Boolean> correctByAnswerId) {
+        if (questionId == null || questionId.isBlank()) {
+            throw new IllegalArgumentException("L'identifiant de la question est requis.");
+        }
+        if (correctByAnswerId == null || correctByAnswerId.isEmpty()) {
+            throw new IllegalArgumentException("La clé de réponse ne peut pas être vide.");
+        }
+
+        Evaluation evaluation = getEvaluation(evaluationId);
+        if (evaluation.getState() == EvaluationState.CONCEPTION) {
+            throw new InvalidEvaluationStateException("Utilisez l'édition standard lorsque l'évaluation est en mode conception.");
+        }
+
+        List<Question> questions = new ArrayList<>(evaluation.getQuestions() != null ? evaluation.getQuestions() : List.of());
+        int questionIndex = -1;
+        for (int i = 0; i < questions.size(); i++) {
+            if (questionId.equals(questions.get(i).id())) {
+                questionIndex = i;
+                break;
+            }
+        }
+        if (questionIndex < 0) {
+            throw new NotFoundException("Question introuvable dans l'évaluation : " + questionId);
+        }
+
+        Question existingQuestion = questions.get(questionIndex);
+        List<Answer> existingAnswers = existingQuestion.answers() != null ? existingQuestion.answers() : List.of();
+        List<Answer> updatedAnswers = new ArrayList<>(existingAnswers.size());
+        for (Answer answer : existingAnswers) {
+            boolean newCorrect = correctByAnswerId.getOrDefault(answer.id(), answer.correct());
+            updatedAnswers.add(new Answer(answer.id(), answer.content(), newCorrect));
+        }
+
+        long correctCount = updatedAnswers.stream().filter(Answer::correct).count();
+        if (correctCount == 0) {
+            throw new IllegalArgumentException("Cochez au moins une réponse comme étant correcte.");
+        }
+
+        boolean isMulti = correctCount > 1;
+        Question updatedQuestion = new Question(
+                existingQuestion.id(),
+                existingQuestion.content(),
+                existingQuestion.imagePath(),
+                isMulti,
+                existingQuestion.scoreIfCorrect(),
+                existingQuestion.scoreIfEmpty(),
+                existingQuestion.scoreIfIncorrect(),
+                updatedAnswers
+        );
+        questions.set(questionIndex, updatedQuestion);
+        evaluation.setQuestions(questions);
+        Evaluation savedEvaluation = evaluationRepository.save(evaluation);
+
+        List<BlueprintPaperAssessment> assessments = blueprintPaperAssessmentRepository
+                .findByGroupIdAndEvaluationId(savedEvaluation.getGroupId(), evaluationId);
+
+        List<BlueprintPaperAssessment> modifiedAssessments = new ArrayList<>();
+        Set<String> impactedPageIds = new LinkedHashSet<>();
+        int recalculatedCopies = 0;
+        int changedScoresCount = 0;
+
+        for (BlueprintPaperAssessment assessment : assessments) {
+            boolean assessmentTouched = false;
+            boolean copyRecalculated = false;
+            boolean copyScoreChanged = false;
+
+            if (assessment.blueprintPages != null) {
+                for (BlueprintPage page : assessment.blueprintPages) {
+                    if (page.blueprintQuestions == null) {
+                        continue;
+                    }
+                    boolean pageImpacted = false;
+                    for (BlueprintQuestion bq : page.blueprintQuestions) {
+                        if (!questionId.equals(bq.id)) {
+                            continue;
+                        }
+                        if (bq.blueprintAnswers != null) {
+                            for (BlueprintAnswer ba : bq.blueprintAnswers) {
+                                Boolean newCorrect = correctByAnswerId.get(ba.id);
+                                if (newCorrect != null) {
+                                    ba.correct = newCorrect;
+                                    assessmentTouched = true;
+                                }
+                            }
+                        }
+                        if (bq.corrected) {
+                            double oldScore = computeBlueprintQuestionScore(bq, savedEvaluation);
+                            bq.markAsCorrectedAndSetQuestionState();
+                            double newScore = computeBlueprintQuestionScore(bq, savedEvaluation);
+                            if (Math.abs(oldScore - newScore) > 1e-9) {
+                                copyScoreChanged = true;
+                            }
+                            copyRecalculated = true;
+                            pageImpacted = true;
+                        }
+                    }
+                    if (pageImpacted && page.id != null) {
+                        impactedPageIds.add(page.id);
+                    }
+                }
+            }
+
+            if (assessmentTouched) {
+                modifiedAssessments.add(assessment);
+            }
+            if (copyRecalculated) {
+                recalculatedCopies++;
+            }
+            if (copyScoreChanged) {
+                changedScoresCount++;
+            }
+        }
+
+        if (!modifiedAssessments.isEmpty()) {
+            blueprintPaperAssessmentRepository.saveAll(modifiedAssessments);
+        }
+
+        log.info("Clé de réponse mise à jour pour l'évaluation {} / question {} : {} copie(s) recalculée(s), {} note(s) modifiée(s), {} page(s) impactée(s)",
+                evaluationId, questionId, recalculatedCopies, changedScoresCount, impactedPageIds.size());
+
+        return new AnswerKeyUpdateResult(
+                savedEvaluation,
+                updatedQuestion,
+                assessments.size(),
+                recalculatedCopies,
+                changedScoresCount,
+                impactedPageIds
+        );
+    }
+
+    private double computeBlueprintQuestionScore(BlueprintQuestion q, Evaluation evaluation) {
+        if (evaluation != null && evaluation.sameScore()) {
+            QuestionState state = q.state != null ? q.state : QuestionState.EMPTY;
+            return switch (state) {
+                case CORRECT -> evaluation.defaultScoreIfCorrect();
+                case EMPTY -> evaluation.defaultScoreIfEmpty();
+                case INCORRECT -> evaluation.defaultScoreIfIncorrect();
+            };
+        }
+        return q.getScore();
     }
 
     public Evaluation setEvaluationState(String evaluationId, EvaluationState state) {

@@ -67,7 +67,7 @@ L'arborescence des sources est située dans `src/main/java/tk/tahri/eval/desktop
 ├── config/                  Configuration globale, version, chemins système, OpenCV
 │   ├── AppPaths.java        Résolution des dossiers OS (~/.local/share/evalstudio ou %APPDATA%)
 │   ├── AppPreferences.java   Stockage des préférences utilisateur (Java Preferences API)
-│   ├── AppVersion.java      Résolution dynamique de version (v0.1.7)
+│   ├── AppVersion.java      Résolution dynamique de version (v0.1.8)
 │   └── OpenCvConfig.java    Chargement de la bibliothèque native OpenCV
 ├── model/                   Entités JPA (Evaluation, Question, QuestionOption, Student, StudentGroup...)
 ├── repository/              Interfaces Spring Data JPA (5 repositories)

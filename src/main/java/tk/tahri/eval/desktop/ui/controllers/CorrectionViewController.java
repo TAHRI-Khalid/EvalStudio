@@ -139,6 +139,7 @@ public class CorrectionViewController implements Initializable {
 
     private Group currentGroup;
     private Evaluation currentEvaluation;
+    private double currentTotalMaxScore = 0.0;
     private File selectedScanFile;
     private final ObservableList<Evaluation> printedEvaluationsList = FXCollections.observableArrayList();
     private final ObservableList<StudentGrade> studentGradesList = FXCollections.observableArrayList();
@@ -548,11 +549,13 @@ public class CorrectionViewController implements Initializable {
             protected void updateItem(Double item, boolean empty) {
                 super.updateItem(item, empty);
                 if (empty || item == null) {
-                    setText(empty ? "" : "-");
+                    setText(empty ? null : "-");
+                    setGraphic(null);
                     setStyle("");
                 } else {
                     setText(String.format("%.2f", item));
-                    if (item >= 10.0) {
+                    setGraphic(null);
+                    if (item + 1e-9 >= getPassThreshold()) {
                         setStyle("-fx-text-fill: #1b8744; -fx-font-weight: bold;");
                     } else {
                         setStyle("-fx-text-fill: #ba1a1a; -fx-font-weight: bold;");
@@ -1198,6 +1201,8 @@ public class CorrectionViewController implements Initializable {
         Platform.runLater(() -> {
             try {
                 var resp = gradeService.getGrades(currentGroup.getId(), evaluationId);
+                this.currentTotalMaxScore = resp.totalMaxScore();
+                double passThreshold = getPassThreshold();
 
                 if (gradesTable != null) {
                     gradesTable.getSelectionModel().clearSelection();
@@ -1209,7 +1214,7 @@ public class CorrectionViewController implements Initializable {
                 lblTotalCopies.setText(String.valueOf(totalStudents));
 
                 long countPassed = resp.students().stream()
-                        .filter(s -> s.score() != null && s.score() >= 10.0)
+                        .filter(s -> s.score() != null && s.score() + 1e-9 >= passThreshold)
                         .count();
                 long countScored = resp.students().stream()
                         .filter(s -> s.score() != null)
@@ -1232,7 +1237,13 @@ public class CorrectionViewController implements Initializable {
                     }
                 }
 
-                lblAverage.setText(stats.average() != null ? String.format("%.2f / 20", stats.average()) : "-");
+                if (stats.average() != null) {
+                    lblAverage.setText(currentTotalMaxScore > 0.0
+                            ? String.format("%.2f / %s", stats.average(), formatScale(currentTotalMaxScore))
+                            : String.format("%.2f", stats.average()));
+                } else {
+                    lblAverage.setText("-");
+                }
                 lblMin.setText(stats.min() != null ? String.format("%.2f", stats.min()) : "-");
                 lblMax.setText(stats.max() != null ? String.format("%.2f", stats.max()) : "-");
 
@@ -1280,7 +1291,19 @@ public class CorrectionViewController implements Initializable {
         });
     }
 
+    private double getPassThreshold() {
+        return currentTotalMaxScore > 0.0 ? currentTotalMaxScore * 0.5 : 10.0;
+    }
+
+    private String formatScale(double scale) {
+        if (Math.abs(scale - Math.rint(scale)) < 1e-9) {
+            return String.format("%.0f", scale);
+        }
+        return String.format("%.2f", scale);
+    }
+
     private void clearDashboard() {
+        this.currentTotalMaxScore = 0.0;
         studentGradesList.clear();
         questionStatisticsList.clear();
         if (txtSearchQuestion != null) txtSearchQuestion.clear();

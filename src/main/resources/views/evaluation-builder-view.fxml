@@ -31,7 +31,7 @@
     <HBox fx:id="lockedBanner" alignment="CENTER_LEFT" spacing="10" visible="false" managed="false"
           style="-fx-background-color: #fef3c7; -fx-padding: 10 16; -fx-background-radius: 6; -fx-border-color: #f59e0b; -fx-border-radius: 6;">
         <FontIcon iconLiteral="fth-lock" iconColor="#b45309" iconSize="18"/>
-        <Label text="Cette évaluation est verrouillée car elle a déjà été imprimée ou archivée. Ses questions et paramètres sont en lecture seule."
+        <Label text="Cette évaluation est déjà imprimée ou archivée : seuls les choix de bonnes réponses peuvent être corrigés (les notes seront recalculées automatiquement)."
                style="-fx-text-fill: #92400e; -fx-font-weight: bold; -fx-font-size: 13px;"/>
     </HBox>
 

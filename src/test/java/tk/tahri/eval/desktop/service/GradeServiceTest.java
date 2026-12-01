@@ -216,4 +216,37 @@ class GradeServiceTest {
         assertEquals(-0.5, response.statistics().max());
         assertEquals(-0.5, response.statistics().average());
     }
+
+    @Test
+    void testComputeTotalMaxScoreWithSameScoreAndPerQuestionScore() {
+        Question q1 = new Question("q1", "Q1", null, false, 2.0, 0.0, 0.0, List.of(new Answer("a1", "R1", true)));
+        Question q2 = new Question("q2", "Q2", null, false, 3.5, 0.0, 0.0, List.of(new Answer("a2", "R2", true)));
+        Question q3 = new Question("q3", "Q3", null, false, 4.5, 0.0, 0.0, List.of(new Answer("a3", "R3", true)));
+
+        // Barème uniforme : 3 questions * 1.5 = 4.5
+        Evaluation uniformEval = new Evaluation();
+        uniformEval.setId("eval-uniform");
+        uniformEval.setGroupId("group-1");
+        uniformEval.setSameScore(true);
+        uniformEval.setDefaultScoreIfCorrect(1.5);
+        uniformEval.setQuestions(List.of(q1, q2, q3));
+
+        assertEquals(4.5, gradeService.computeTotalMaxScore(uniformEval), 0.001);
+
+        // Barème par question : 2.0 + 3.5 + 4.5 = 10.0
+        Evaluation customEval = new Evaluation();
+        customEval.setId("eval-custom");
+        customEval.setGroupId("group-1");
+        customEval.setSameScore(false);
+        customEval.setQuestions(List.of(q1, q2, q3));
+
+        assertEquals(10.0, gradeService.computeTotalMaxScore(customEval), 0.001);
+
+        org.mockito.Mockito.when(evaluationRepository.findById("eval-custom")).thenReturn(java.util.Optional.of(customEval));
+        org.mockito.Mockito.when(blueprintPaperAssessmentRepository.findByGroupIdAndEvaluationId("group-1", "eval-custom"))
+                .thenReturn(List.of());
+
+        var response = gradeService.getGrades("group-1", "eval-custom");
+        assertEquals(10.0, response.totalMaxScore(), 0.001);
+    }
 }

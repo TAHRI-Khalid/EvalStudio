@@ -6,9 +6,14 @@ import java.util.List;
 public record GradesResponse(
         GradeStatistics statistics,
         List<StudentGrade> students,
-        List<QuestionStatistics> questions
+        List<QuestionStatistics> questions,
+        double totalMaxScore
 ) {
     public GradesResponse(GradeStatistics statistics, List<StudentGrade> students) {
-        this(statistics, students, Collections.emptyList());
+        this(statistics, students, Collections.emptyList(), 0.0);
+    }
+
+    public GradesResponse(GradeStatistics statistics, List<StudentGrade> students, List<QuestionStatistics> questions) {
+        this(statistics, students, questions, 0.0);
     }
 }

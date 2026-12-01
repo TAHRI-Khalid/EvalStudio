@@ -29,6 +29,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 import tk.tahri.eval.desktop.document.dto.TaskProgress;
+import tk.tahri.eval.desktop.document.dto.TaskProgressTracker;
+import tk.tahri.eval.desktop.document.services.DocumentProcessingService;
 import tk.tahri.eval.desktop.document.services.DocumentService;
 import tk.tahri.eval.desktop.model.Answer;
 import tk.tahri.eval.desktop.model.Evaluation;
@@ -52,7 +54,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.UUID;
@@ -98,6 +102,7 @@ public class EvaluationBuilderController implements Initializable {
     private final EvaluationService evaluationService;
     private final GroupService groupService;
     private final DocumentService documentService;
+    private final DocumentProcessingService documentProcessingService;
     private final NotificationService notificationService;
     private final MainLayoutController mainLayoutController;
     private final ImageStorageService imageStorageService;
@@ -111,6 +116,7 @@ public class EvaluationBuilderController implements Initializable {
     public EvaluationBuilderController(EvaluationService evaluationService,
                                        GroupService groupService,
                                        DocumentService documentService,
+                                       DocumentProcessingService documentProcessingService,
                                        NotificationService notificationService,
                                        @Lazy MainLayoutController mainLayoutController,
                                        ImageStorageService imageStorageService,
@@ -118,6 +124,7 @@ public class EvaluationBuilderController implements Initializable {
         this.evaluationService = evaluationService;
         this.groupService = groupService;
         this.documentService = documentService;
+        this.documentProcessingService = documentProcessingService;
         this.notificationService = notificationService;
         this.mainLayoutController = mainLayoutController;
         this.imageStorageService = imageStorageService;
@@ -278,17 +285,13 @@ public class EvaluationBuilderController implements Initializable {
 
                     Button btnEdit = new Button();
                     btnEdit.getStyleClass().add("card-action-btn");
-                    btnEdit.setGraphic(new FontIcon(Feather.EDIT_2));
-                    btnEdit.setTooltip(new Tooltip("Modifier la question"));
-                    btnEdit.setDisable(isLocked);
-                    btnEdit.setVisible(!isLocked);
-                    btnEdit.setManaged(!isLocked);
+                    btnEdit.setGraphic(new FontIcon(isLocked ? Feather.CHECK_SQUARE : Feather.EDIT_2));
+                    btnEdit.setTooltip(new Tooltip(isLocked ? "Corriger la clé de réponse" : "Modifier la question"));
+                    btnEdit.setDisable(false);
+                    btnEdit.setVisible(true);
+                    btnEdit.setManaged(true);
                     btnEdit.setOnAction(e -> {
                         e.consume();
-                        if (currentEvaluation != null && currentEvaluation.getState() != EvaluationState.CONCEPTION) {
-                            notificationService.showWarning("Modification impossible", "Une évaluation imprimée ou archivée ne peut pas être modifiée.");
-                            return;
-                        }
                         showQuestionDialog(item);
                     });
 
@@ -335,9 +338,6 @@ public class EvaluationBuilderController implements Initializable {
 
         questionsListView.setOnMouseClicked(event -> {
             if (event.getClickCount() == 2) {
-                if (currentEvaluation != null && currentEvaluation.getState() != EvaluationState.CONCEPTION) {
-                    return;
-                }
                 Question selected = questionsListView.getSelectionModel().getSelectedItem();
                 if (selected != null) {
                     showQuestionDialog(selected);
@@ -892,22 +892,51 @@ public class EvaluationBuilderController implements Initializable {
     }
 
     private void showQuestionDialog(Question existing) {
+        boolean answerKeyOnly = existing != null
+                && currentEvaluation != null
+                && currentEvaluation.getState() != EvaluationState.CONCEPTION;
+
         Dialog<Question> dialog = new Dialog<>();
-        dialog.setTitle(existing == null ? "Ajouter une question" : "Modifier la question");
+        if (answerKeyOnly) {
+            dialog.setTitle("Corriger la clé de réponse");
+        } else {
+            dialog.setTitle(existing == null ? "Ajouter une question" : "Modifier la question");
+        }
         dialog.setResizable(true);
 
-        ButtonType btnOk = new ButtonType(existing == null ? "Ajouter" : "Enregistrer", ButtonBar.ButtonData.OK_DONE);
+        String okLabel = answerKeyOnly
+                ? (currentEvaluation.getState() == EvaluationState.ARCHIVED ? "Enregistrer et recalculer" : "Enregistrer la clé")
+                : (existing == null ? "Ajouter" : "Enregistrer");
+        ButtonType btnOk = new ButtonType(okLabel, ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(btnOk, ButtonType.CANCEL);
 
         VBox content = new VBox(10);
         content.setPadding(new Insets(15));
         content.setPrefWidth(600);
 
+        if (answerKeyOnly) {
+            HBox infoBanner = new HBox(8);
+            infoBanner.setAlignment(Pos.CENTER_LEFT);
+            infoBanner.setStyle("-fx-background-color: #fef3c7; -fx-padding: 8 12; -fx-background-radius: 6; -fx-border-color: #f59e0b; -fx-border-radius: 6;");
+            FontIcon lockIcon = new FontIcon(Feather.INFO);
+            lockIcon.setIconColor(javafx.scene.paint.Color.web("#b45309"));
+            lockIcon.setIconSize(15);
+            Label infoLbl = new Label("Évaluation déjà imprimée/scannée : seules les cases « bonne réponse » peuvent être modifiées. Les notes seront recalculées automatiquement.");
+            infoLbl.setWrapText(true);
+            infoLbl.setStyle("-fx-text-fill: #92400e; -fx-font-size: 12px; -fx-font-weight: 600;");
+            infoBanner.getChildren().addAll(lockIcon, infoLbl);
+            content.getChildren().add(infoBanner);
+        }
+
         TextArea txtQuestion = new TextArea(existing != null ? existing.content() : "");
         txtQuestion.setPromptText("Énoncé de la question...");
         txtQuestion.setPrefRowCount(2);
         txtQuestion.setWrapText(true);
         txtQuestion.setStyle("-fx-background-radius: 6px;");
+        if (answerKeyOnly) {
+            txtQuestion.setEditable(false);
+            txtQuestion.setDisable(true);
+        }
 
         // Section Image d'illustration unifiée avec ImageUploadBox
         ImageUploadBox imageUploadBox = new ImageUploadBox(
@@ -922,6 +951,9 @@ public class EvaluationBuilderController implements Initializable {
                 imageUploadBox.setInitialImage(currentPath, existing.imagePath());
             }
         }
+        if (answerKeyOnly) {
+            imageUploadBox.setDisable(true);
+        }
 
         imageUploadBox.setOnChange(() -> {
             Platform.runLater(() -> {
@@ -933,21 +965,34 @@ public class EvaluationBuilderController implements Initializable {
             });
         });
 
-        Label lblAnswers = new Label("Choix de réponses (2 à 7 réponses, cochez la ou les bonnes réponses) :");
+        Label lblAnswers = new Label(answerKeyOnly
+                ? "Choix de réponses (cochez la ou les bonnes réponses attendues) :"
+                : "Choix de réponses (2 à 7 réponses, cochez la ou les bonnes réponses) :");
         lblAnswers.setStyle("-fx-font-weight: 600; -fx-font-size: 12px;");
         VBox answersContainer = new VBox(8);
 
         List<AnswerRow> answerRows = new ArrayList<>();
         Button btnAddChoice = new Button("Ajouter un choix", new FontIcon(Feather.PLUS));
+        if (answerKeyOnly) {
+            btnAddChoice.setVisible(false);
+            btnAddChoice.setManaged(false);
+        }
 
         Runnable updateUI = () -> {
             int count = answerRows.size();
-            boolean canDelete = count > 2;
+            boolean canDelete = !answerKeyOnly && count > 2;
             for (AnswerRow r : answerRows) {
                 r.btnDelete.setDisable(!canDelete);
+                r.btnDelete.setVisible(!answerKeyOnly);
+                r.btnDelete.setManaged(!answerKeyOnly);
                 r.btnDelete.setTooltip(new Tooltip(canDelete ? "Supprimer cette réponse" : "Une question doit comporter au moins 2 réponses"));
+                if (answerKeyOnly) {
+                    r.text.setEditable(false);
+                    r.text.setDisable(true);
+                    r.check.setDisable(false);
+                }
             }
-            boolean canAdd = count < 7;
+            boolean canAdd = !answerKeyOnly && count < 7;
             btnAddChoice.setDisable(!canAdd);
             btnAddChoice.setTooltip(new Tooltip(canAdd ? "Ajouter un choix de réponse (max 7)" : "Maximum de 7 réponses autorisées"));
 
@@ -985,14 +1030,14 @@ public class EvaluationBuilderController implements Initializable {
         if (existing != null && existing.answers() != null && !existing.answers().isEmpty()) {
             for (Answer a : existing.answers()) {
                 AnswerRow[] rowHolder = new AnswerRow[1];
-                rowHolder[0] = new AnswerRow(a.content(), a.correct(), () -> removeRow.accept(rowHolder[0]));
+                rowHolder[0] = new AnswerRow(a.id(), a.content(), a.correct(), () -> removeRow.accept(rowHolder[0]));
                 answerRows.add(rowHolder[0]);
                 answersContainer.getChildren().add(rowHolder[0].node);
             }
         } else {
             for (int i = 0; i < 3; i++) {
                 AnswerRow[] rowHolder = new AnswerRow[1];
-                rowHolder[0] = new AnswerRow("", i == 0, () -> removeRow.accept(rowHolder[0]));
+                rowHolder[0] = new AnswerRow(null, "", i == 0, () -> removeRow.accept(rowHolder[0]));
                 answerRows.add(rowHolder[0]);
                 answersContainer.getChildren().add(rowHolder[0].node);
             }
@@ -1000,11 +1045,11 @@ public class EvaluationBuilderController implements Initializable {
         updateUI.run();
 
         btnAddChoice.setOnAction(e -> {
-            if (answerRows.size() >= 7) {
+            if (answerKeyOnly || answerRows.size() >= 7) {
                 return;
             }
             AnswerRow[] rowHolder = new AnswerRow[1];
-            rowHolder[0] = new AnswerRow("", false, () -> removeRow.accept(rowHolder[0]));
+            rowHolder[0] = new AnswerRow(null, "", false, () -> removeRow.accept(rowHolder[0]));
             answerRows.add(rowHolder[0]);
             answersContainer.getChildren().add(rowHolder[0].node);
             updateUI.run();
@@ -1026,7 +1071,7 @@ public class EvaluationBuilderController implements Initializable {
                 List<Answer> answers = new ArrayList<>();
                 for (AnswerRow row : answerRows) {
                     if (!row.text.getText().isBlank()) {
-                        answers.add(new Answer(UUID.randomUUID().toString(), row.text.getText().trim(), row.check.isSelected()));
+                        answers.add(new Answer(row.id, row.text.getText().trim(), row.check.isSelected()));
                     }
                 }
                 if (answers.size() < 2) {
@@ -1044,7 +1089,9 @@ public class EvaluationBuilderController implements Initializable {
                 }
 
                 String finalImagePath = null;
-                if (imageUploadBox.isRemoved()) {
+                if (answerKeyOnly) {
+                    finalImagePath = existing.imagePath();
+                } else if (imageUploadBox.isRemoved()) {
                     finalImagePath = null;
                 } else if (imageUploadBox.getFile() != null) {
                     finalImagePath = imageStorageService.storeImage(imageUploadBox.getFile(), ImageStorageService.ImageFolder.QUESTION_IMAGES);
@@ -1058,7 +1105,7 @@ public class EvaluationBuilderController implements Initializable {
                 double defaultIncorrect = currentEvaluation != null ? currentEvaluation.getDefaultScoreIfIncorrect() : 0.0;
                 return new Question(
                         existing != null ? existing.id() : UUID.randomUUID().toString(),
-                        txtQuestion.getText().trim(),
+                        answerKeyOnly ? existing.content() : txtQuestion.getText().trim(),
                         finalImagePath,
                         isMulti,
                         existing != null ? existing.scoreIfCorrect() : defaultCorrect,
@@ -1071,23 +1118,166 @@ public class EvaluationBuilderController implements Initializable {
         });
 
         dialog.showAndWait().ifPresent(q -> {
-            if (existing != null) {
-                int idx = questionsList.indexOf(existing);
-                if (idx >= 0) questionsList.set(idx, q);
+            if (answerKeyOnly) {
+                boolean changed = false;
+                if (existing.answers() != null && q.answers() != null && existing.answers().size() == q.answers().size()) {
+                    for (int i = 0; i < existing.answers().size(); i++) {
+                        if (existing.answers().get(i).correct() != q.answers().get(i).correct()) {
+                            changed = true;
+                            break;
+                        }
+                    }
+                } else {
+                    changed = true;
+                }
+                if (!changed) {
+                    return;
+                }
+
+                if (currentEvaluation.getState() == EvaluationState.ARCHIVED) {
+                    boolean confirm = notificationService.confirm(
+                            "Confirmation de recalcul",
+                            "Mettre à jour la clé de réponse ?",
+                            "Cette modification va recalculer immédiatement les notes et mettre à jour les copies annotées pour toutes les copies déjà scannées.",
+                            "Recalculer les notes",
+                            "Annuler"
+                    );
+                    if (!confirm) {
+                        return;
+                    }
+                }
+
+                Map<String, Boolean> correctByAnswerId = new LinkedHashMap<>();
+                for (Answer a : q.answers()) {
+                    correctByAnswerId.put(a.id(), a.correct());
+                }
+                applyAnswerKeyUpdateAfterPrint(existing, correctByAnswerId);
             } else {
-                questionsList.add(q);
+                if (existing != null) {
+                    int idx = questionsList.indexOf(existing);
+                    if (idx >= 0) questionsList.set(idx, q);
+                } else {
+                    questionsList.add(q);
+                }
+                triggerInstantAutoSave();
             }
-            triggerInstantAutoSave();
         });
     }
 
+    private void applyAnswerKeyUpdateAfterPrint(Question existingQuestion, Map<String, Boolean> correctByAnswerId) {
+        if (currentEvaluation == null) return;
+
+        String groupId = currentEvaluation.getGroupId();
+        String evalId = currentEvaluation.getId();
+        String questionId = existingQuestion.id();
+
+        record UpdateOutcome(
+                EvaluationService.AnswerKeyUpdateResult updateResult,
+                DocumentProcessingService.ReannotationResult reannotationResult
+        ) {
+        }
+
+        Window owner = questionsListView != null && questionsListView.getScene() != null
+                ? questionsListView.getScene().getWindow() : null;
+        TaskProgressDialog progressDialog = new TaskProgressDialog(
+                owner,
+                "Mise à jour de la clé de réponse",
+                "Recalcul des notes et mise à jour des copies annotées",
+                Feather.CHECK_SQUARE
+        );
+        progressDialog.show();
+
+        Task<UpdateOutcome> task = new Task<>() {
+            @Override
+            protected UpdateOutcome call() throws Exception {
+                TaskProgressTracker tracker = new TaskProgressTracker(progressDialog::update);
+                tracker.setStage("Recalcul des notes en base de données", 1, 0.0, 0.25);
+                tracker.updateStep(1, "Mise à jour de la clé de réponse et des copies...");
+
+                EvaluationService.AnswerKeyUpdateResult updateResult =
+                        evaluationService.updateAnswerKeyAfterPrint(evalId, questionId, correctByAnswerId);
+
+                DocumentProcessingService.ReannotationResult reannotationResult =
+                        new DocumentProcessingService.ReannotationResult(0, 0);
+
+                if (updateResult.impactedPageIds() != null && !updateResult.impactedPageIds().isEmpty()) {
+                    reannotationResult = documentProcessingService.reannotatePages(
+                            groupId, evalId, updateResult.impactedPageIds(), tracker
+                    );
+                } else {
+                    tracker.setComplete("Clé de réponse mise à jour.");
+                }
+
+                return new UpdateOutcome(updateResult, reannotationResult);
+            }
+        };
+
+        progressDialog.setOnCancel(() -> task.cancel(true));
+
+        task.setOnSucceeded(e -> {
+            progressDialog.close();
+            UpdateOutcome outcome = task.getValue();
+            if (outcome == null || outcome.updateResult() == null) return;
+
+            EvaluationService.AnswerKeyUpdateResult res = outcome.updateResult();
+            DocumentProcessingService.ReannotationResult reann = outcome.reannotationResult();
+
+            currentEvaluation = res.updatedEvaluation();
+            int idx = questionsList.indexOf(existingQuestion);
+            if (idx >= 0) {
+                questionsList.set(idx, res.updatedQuestion());
+            } else {
+                questionsList.setAll(currentEvaluation.getQuestions());
+            }
+
+            if (res.recalculatedCopies() == 0) {
+                notificationService.showSuccess(
+                        "Clé de réponse mise à jour",
+                        "La nouvelle clé de réponse a été appliquée aux " + res.totalCopies() + " sujet(s) généré(s)."
+                );
+            } else {
+                StringBuilder msg = new StringBuilder();
+                msg.append(res.recalculatedCopies()).append(" copie(s) recalculée(s), ")
+                        .append(res.changedScoresCount()).append(" note(s) modifiée(s)");
+                if (reann != null && reann.reannotatedPages() > 0) {
+                    msg.append(", ").append(reann.reannotatedPages()).append(" page(s) ré-annotée(s)");
+                }
+                msg.append(".");
+                if (reann != null && reann.missingPages() > 0) {
+                    msg.append("\nAttention : ").append(reann.missingPages())
+                            .append(" page(s) n'ont pas pu être ré-annotées visuellement (scan source absent), mais les notes en base sont bien à jour.");
+                }
+                notificationService.showSuccess("Recalcul terminé", msg.toString());
+            }
+        });
+
+        task.setOnCancelled(e -> {
+            progressDialog.close();
+            notificationService.showWarning("Opération interrompue", "La ré-annotation des copies a été interrompue.");
+        });
+
+        task.setOnFailed(e -> {
+            progressDialog.close();
+            Throwable ex = task.getException();
+            log.error("Échec de la mise à jour de la clé de réponse", ex);
+            notificationService.showError(
+                    "Erreur de mise à jour",
+                    ex != null ? ex.getMessage() : "Impossible de mettre à jour la clé de réponse."
+            );
+        });
+
+        Thread.startVirtualThread(task);
+    }
+
     private static class AnswerRow {
+        final String id;
         final CheckBox check = new CheckBox();
         final TextField text = new TextField();
         final Button btnDelete = new Button();
         final HBox node;
 
-        AnswerRow(String initialText, boolean isCorrect, Runnable onDelete) {
+        AnswerRow(String existingId, String initialText, boolean isCorrect, Runnable onDelete) {
+            this.id = (existingId != null && !existingId.isBlank()) ? existingId : UUID.randomUUID().toString();
             check.setSelected(isCorrect);
             check.setTooltip(new Tooltip("Cocher si cette réponse est correcte"));
 

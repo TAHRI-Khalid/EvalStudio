@@ -49,7 +49,7 @@ public class BackupService {
     private final GroupRepository groupRepository;
     private final ObjectMapper objectMapper;
 
-    @Value("${app.version:0.1.7}")
+    @Value("${app.version:0.1.8}")
     private String appVersion;
 
     public BackupService(DataSource dataSource,

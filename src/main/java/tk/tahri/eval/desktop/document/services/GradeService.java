@@ -99,7 +99,20 @@ public class GradeService {
                 })
                 .toList();
         List<QuestionStatistics> questionStats = computeQuestionStatistics(evaluation, assessments);
-        return new GradesResponse(computeStatistics(students), students, questionStats);
+        double totalMaxScore = computeTotalMaxScore(evaluation);
+        return new GradesResponse(computeStatistics(students), students, questionStats, totalMaxScore);
+    }
+
+    public double computeTotalMaxScore(Evaluation evaluation) {
+        if (evaluation == null || evaluation.getQuestions() == null || evaluation.getQuestions().isEmpty()) {
+            return 0.0;
+        }
+        if (evaluation.sameScore()) {
+            return round(evaluation.getQuestions().size() * evaluation.defaultScoreIfCorrect());
+        }
+        return round(evaluation.getQuestions().stream()
+                .mapToDouble(Question::scoreIfCorrect)
+                .sum());
     }
 
     public List<QuestionStatistics> computeQuestionStatistics(Evaluation evaluation, List<BlueprintPaperAssessment> assessments) {

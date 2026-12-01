@@ -252,7 +252,7 @@ public class EvaluationsViewController implements Initializable {
             });
             menu.getItems().add(itemEdit);
         } else {
-            MenuItem itemView = new MenuItem("Consulter le sujet (lecture seule)");
+            MenuItem itemView = new MenuItem("Consulter / Corriger les réponses");
             FontIcon viewIcon = new FontIcon(Feather.EYE);
             viewIcon.setIconSize(13);
             itemView.setGraphic(viewIcon);
@@ -432,7 +432,7 @@ public class EvaluationsViewController implements Initializable {
                         });
                         menu.getItems().add(itemEdit);
                     } else {
-                        MenuItem itemView = new MenuItem("Consulter le sujet (lecture seule)");
+                        MenuItem itemView = new MenuItem("Consulter / Corriger les réponses");
                         FontIcon viewIcon = new FontIcon(Feather.EYE);
                         viewIcon.setIconSize(13);
                         itemView.setGraphic(viewIcon);

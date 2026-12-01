@@ -71,6 +71,9 @@ public class DocumentProcessingService {
     public record ProcessingResult(int totalPages, int correctedPages, int uncorrectedPages) {
     }
 
+    public record ReannotationResult(int reannotatedPages, int missingPages) {
+    }
+
     @Autowired
     public DocumentProcessingService(EvaluationRepository evaluationRepository,
                                      BlueprintPaperAssessmentRepository blueprintPaperAssessmentRepository,
@@ -111,6 +114,7 @@ public class DocumentProcessingService {
         var evalDir = Path.of(uploadDirPath).resolve("evaluations").resolve(evaluationId);
         Files.createDirectories(evalDir.resolve("files"));
         Files.createDirectories(evalDir.resolve("pages"));
+        Files.createDirectories(evalDir.resolve("aligned"));
         Files.createDirectories(evalDir.resolve("corrected"));
 
         Path target = evalDir.resolve("files").resolve("scan_" + UUID.randomUUID() + "_" + file.getName());
@@ -644,6 +648,7 @@ public class DocumentProcessingService {
                 blueprintPage.markAsCorrected();
                 blueprintPaperAssessmentRepository.save(blueprintAssessment);
 
+                saveAlignedPage(evalDir, page, blueprintPage.id);
                 markOnThePageTheQuestionsStateAndSave(evalDir, page, blueprintPage, evaluation);
             } else {
                 this.saveUncorrectedPage(groupId, evaluationId, fileName, UncorrectedPageSource.PAGE_NOT_BELONG);
@@ -684,6 +689,259 @@ public class DocumentProcessingService {
             dstRoi.release();
         }
         return fallback;
+    }
+
+    private void saveAlignedPage(Path evalDir, Mat alignedGrayPage, String blueprintPageId) {
+        if (alignedGrayPage == null || alignedGrayPage.empty() || blueprintPageId == null) {
+            return;
+        }
+        try {
+            Path alignedDir = evalDir.resolve("aligned");
+            Files.createDirectories(alignedDir);
+            Path alignedPath = alignedDir.resolve(blueprintPageId + ".jpg");
+            Imgcodecs.imwrite(alignedPath.toString(), alignedGrayPage);
+        } catch (Exception e) {
+            log.warn("Impossible de sauvegarder la page redressée vierge {} : {}", blueprintPageId, e.getMessage());
+        }
+    }
+
+    /**
+     * Régénère les images annotées (corrected/<pageId>.jpg) pour un ensemble de pages impactées
+     * par une correction a posteriori de clé de réponse.
+     * Utilise en priorité les pages redressées vierges (aligned/), et bascule automatiquement
+     * sur les scans archivés (files/) pour les évaluations scannées avant cette fonctionnalité.
+     */
+    public ReannotationResult reannotatePages(String groupId,
+                                              String evaluationId,
+                                              Set<String> pageIds,
+                                              TaskProgressTracker tracker) throws IOException {
+        if (pageIds == null || pageIds.isEmpty()) {
+            if (tracker != null) {
+                tracker.setComplete("Aucune copie annotée à régénérer.");
+            }
+            return new ReannotationResult(0, 0);
+        }
+
+        Evaluation evaluation = evaluationRepository.findById(evaluationId)
+                .filter(e -> groupId.equals(e.groupId()))
+                .orElseThrow(() -> new NotFoundException("Évaluation introuvable : " + evaluationId));
+
+        List<BlueprintPaperAssessment> assessments =
+                blueprintPaperAssessmentRepository.findByGroupIdAndEvaluationId(groupId, evaluationId);
+
+        Map<String, BlueprintPage> targetPagesById = new LinkedHashMap<>();
+        Map<String, BlueprintPage> missingByBarcodeKey = new LinkedHashMap<>();
+
+        for (BlueprintPaperAssessment assessment : assessments) {
+            if (assessment.blueprintPages == null) continue;
+            for (BlueprintPage page : assessment.blueprintPages) {
+                if (page.id != null && pageIds.contains(page.id)) {
+                    targetPagesById.put(page.id, page);
+                    if (assessment.getId() != null && page.number != null) {
+                        missingByBarcodeKey.put(assessment.getId() + "-" + page.number, page);
+                    }
+                }
+            }
+        }
+
+        if (targetPagesById.isEmpty()) {
+            if (tracker != null) {
+                tracker.setComplete("Aucune page correspondante trouvée.");
+            }
+            return new ReannotationResult(0, 0);
+        }
+
+        Path evalDir = Path.of(uploadDirPath).resolve("evaluations").resolve(evaluationId);
+        Path alignedDir = evalDir.resolve("aligned");
+        Files.createDirectories(evalDir.resolve("corrected"));
+
+        int totalTargets = targetPagesById.size();
+        int reannotatedCount = 0;
+
+        if (tracker != null) {
+            tracker.setStage("Ré-annotation des copies corrigées", totalTargets, 0.0, 0.40);
+        }
+
+        // Phase 1 : Ré-annotation rapide depuis aligned/<pageId>.jpg
+        int checked = 0;
+        for (Map.Entry<String, BlueprintPage> entry : targetPagesById.entrySet()) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new IOException("Ré-annotation interrompue par l'utilisateur.");
+            }
+            checked++;
+            String pageId = entry.getKey();
+            BlueprintPage bpPage = entry.getValue();
+            Path alignedPath = alignedDir.resolve(pageId + ".jpg");
+            if (Files.exists(alignedPath)) {
+                Mat alignedMat = Imgcodecs.imread(alignedPath.toString(), Imgcodecs.IMREAD_GRAYSCALE);
+                try {
+                    if (!alignedMat.empty()) {
+                        markOnThePageTheQuestionsStateAndSave(evalDir, alignedMat, bpPage, evaluation);
+                        reannotatedCount++;
+                        missingByBarcodeKey.values().removeIf(p -> pageId.equals(p.id));
+                    }
+                } finally {
+                    alignedMat.release();
+                }
+            }
+            if (tracker != null) {
+                tracker.updateStep(checked, "Vérification de la page " + checked + " / " + totalTargets + "...");
+            }
+        }
+
+        // Phase 2 : Pour les copies scannées avant la sauvegarde dans aligned/, reconstruire depuis files/
+        if (!missingByBarcodeKey.isEmpty()) {
+            Path filesDir = evalDir.resolve("files");
+            if (Files.isDirectory(filesDir)) {
+                List<Path> scanFiles;
+                try (var stream = Files.list(filesDir)) {
+                    scanFiles = stream.filter(Files::isRegularFile)
+                            .sorted((p1, p2) -> {
+                                try {
+                                    return Files.getLastModifiedTime(p2).compareTo(Files.getLastModifiedTime(p1));
+                                } catch (IOException e) {
+                                    return 0;
+                                }
+                            })
+                            .toList();
+                }
+
+                if (tracker != null) {
+                    tracker.setStage("Reconstruction depuis les scans archivés", Math.max(1, missingByBarcodeKey.size()), 0.40, 0.60);
+                }
+                int recovered = 0;
+
+                for (Path scanFile : scanFiles) {
+                    if (missingByBarcodeKey.isEmpty()) break;
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new IOException("Ré-annotation interrompue par l'utilisateur.");
+                    }
+                    String lower = scanFile.getFileName().toString().toLowerCase();
+                    if (lower.endsWith(".pdf")) {
+                        try (var document = Loader.loadPDF(scanFile.toFile())) {
+                            var pdfRenderer = new PDFRenderer(document);
+                            int numPages = document.getNumberOfPages();
+                            for (int i = 0; i < numPages && !missingByBarcodeKey.isEmpty(); i++) {
+                                if (Thread.currentThread().isInterrupted()) {
+                                    throw new IOException("Ré-annotation interrompue par l'utilisateur.");
+                                }
+                                var bufferedImage = pdfRenderer.renderImageWithDPI(i, 300, ImageType.GRAY);
+                                Mat grayMat = bufferedImageToGrayMat(bufferedImage);
+                                try {
+                                    if (processRawImageForReannotation(grayMat, evalDir, evaluation, missingByBarcodeKey)) {
+                                        reannotatedCount++;
+                                        recovered++;
+                                        if (tracker != null) {
+                                            tracker.updateStep(recovered, recovered + " page(s) ré-annotée(s) depuis les scans archivés...");
+                                        }
+                                    }
+                                } finally {
+                                    grayMat.release();
+                                }
+                            }
+                        } catch (Exception e) {
+                            log.warn("Impossible de relire le scan archivé {} pour ré-annotation : {}", scanFile.getFileName(), e.getMessage());
+                        }
+                    } else {
+                        Mat grayMat = Imgcodecs.imread(scanFile.toString(), Imgcodecs.IMREAD_GRAYSCALE);
+                        try {
+                            if (!grayMat.empty() && processRawImageForReannotation(grayMat, evalDir, evaluation, missingByBarcodeKey)) {
+                                reannotatedCount++;
+                                recovered++;
+                                if (tracker != null) {
+                                    tracker.updateStep(recovered, recovered + " page(s) ré-annotée(s) depuis les scans archivés...");
+                                }
+                            }
+                        } finally {
+                            grayMat.release();
+                        }
+                    }
+                }
+            }
+        }
+
+        int missingCount = missingByBarcodeKey.size();
+        if (tracker != null) {
+            tracker.setComplete("Ré-annotation terminée : " + reannotatedCount + " page(s) mise(s) à jour.");
+        }
+        return new ReannotationResult(reannotatedCount, missingCount);
+    }
+
+    private boolean processRawImageForReannotation(Mat rawGray,
+                                                   Path evalDir,
+                                                   Evaluation evaluation,
+                                                   Map<String, BlueprintPage> missingByBarcodeKey) {
+        Mat working = rawGray;
+        boolean rotatedLocal = false;
+        Mat scaledImage = new Mat();
+        try {
+            if (rawGray.cols() > rawGray.rows()) {
+                working = new Mat();
+                Core.rotate(rawGray, working, Core.ROTATE_90_CLOCKWISE);
+                rotatedLocal = true;
+            }
+            Imgproc.resize(working, scaledImage, new Size(PDRectangle.A4.getWidth() * 2, PDRectangle.A4.getHeight() * 2));
+            var opPage = convertImageToBirdEyeView(scaledImage);
+            if (opPage.isEmpty()) {
+                return false;
+            }
+            Mat page = opPage.get();
+            try {
+                var barcode = detectTheBarCode(page);
+                if (barcode.isPresent()) {
+                    return applyReannotationIfTarget(barcode.get(), page, evalDir, evaluation, missingByBarcodeKey);
+                }
+                Mat rotated180 = new Mat();
+                try {
+                    Core.rotate(page, rotated180, Core.ROTATE_180);
+                    barcode = detectTheBarCode(rotated180);
+                    if (barcode.isPresent()) {
+                        return applyReannotationIfTarget(barcode.get(), rotated180, evalDir, evaluation, missingByBarcodeKey);
+                    }
+                } finally {
+                    rotated180.release();
+                }
+                return false;
+            } finally {
+                page.release();
+            }
+        } finally {
+            scaledImage.release();
+            if (rotatedLocal && working != null) {
+                working.release();
+            }
+        }
+    }
+
+    private boolean applyReannotationIfTarget(Barcode barcode,
+                                              Mat orientedPage,
+                                              Path evalDir,
+                                              Evaluation evaluation,
+                                              Map<String, BlueprintPage> missingByBarcodeKey) {
+        String key = barcode.blueprintAssessmentId() + "-" + barcode.pageNumber();
+        BlueprintPage targetPage = missingByBarcodeKey.remove(key);
+        if (targetPage == null) {
+            return false;
+        }
+        saveAlignedPage(evalDir, orientedPage, targetPage.id);
+        markOnThePageTheQuestionsStateAndSave(evalDir, orientedPage, targetPage, evaluation);
+        return true;
+    }
+
+    private static Mat bufferedImageToGrayMat(java.awt.image.BufferedImage image) {
+        int width = image.getWidth();
+        int height = image.getHeight();
+        java.awt.image.BufferedImage grayImg = image;
+        if (image.getType() != java.awt.image.BufferedImage.TYPE_BYTE_GRAY) {
+            grayImg = new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_BYTE_GRAY);
+            var g = grayImg.createGraphics();
+            g.drawImage(image, 0, 0, null);
+            g.dispose();
+        }
+        byte[] data = ((java.awt.image.DataBufferByte) grayImg.getRaster().getDataBuffer()).getData();
+        Mat mat = new Mat(height, width, CvType.CV_8UC1);
+        mat.put(0, 0, data);
+        return mat;
     }
 
     private void markOnThePageTheQuestionsStateAndSave(Path evalDir, Mat result, BlueprintPage blueprintPage, Evaluation evaluation) {

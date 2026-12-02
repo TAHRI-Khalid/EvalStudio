@@ -3,9 +3,8 @@ package tk.tahri.eval.desktop.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
 import tk.tahri.eval.desktop.config.AppPaths;
+import tk.tahri.eval.desktop.config.AppVersion;
 import tk.tahri.eval.desktop.document.dto.TaskProgressTracker;
 import tk.tahri.eval.desktop.repository.GroupRepository;
 import tk.tahri.eval.desktop.service.dto.BackupManifest;
@@ -37,7 +36,6 @@ import java.util.zip.ZipOutputStream;
  * Encapsule la base de données H2, les préférences utilisateur ainsi que tous les fichiers
  * multimédias (sujets PDF, scans étudiants, corrections et images).
  */
-@Service
 public class BackupService {
 
     private static final Logger log = LoggerFactory.getLogger(BackupService.class);
@@ -48,9 +46,7 @@ public class BackupService {
     private final DataSource dataSource;
     private final GroupRepository groupRepository;
     private final ObjectMapper objectMapper;
-
-    @Value("${app.version:0.1.8}")
-    private String appVersion;
+    private final String appVersion;
 
     public BackupService(DataSource dataSource,
                          GroupRepository groupRepository,
@@ -58,6 +54,7 @@ public class BackupService {
         this.dataSource = dataSource;
         this.groupRepository = groupRepository;
         this.objectMapper = objectMapper;
+        this.appVersion = AppVersion.getVersion().replaceFirst("^[vV]", "");
     }
 
     /**

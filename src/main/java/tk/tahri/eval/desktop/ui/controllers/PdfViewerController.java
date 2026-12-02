@@ -16,7 +16,6 @@ import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 import tk.tahri.eval.desktop.ui.NotificationService;
 import tk.tahri.eval.desktop.ui.util.DesktopFileViewer;
 
@@ -31,7 +30,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.ResourceBundle;
 
-@Component
 public class PdfViewerController implements Initializable {
 
     private static final Logger log = LoggerFactory.getLogger(PdfViewerController.class);

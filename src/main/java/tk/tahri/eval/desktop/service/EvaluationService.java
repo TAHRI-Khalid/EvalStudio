@@ -3,9 +3,8 @@ package tk.tahri.eval.desktop.service;
 import org.apache.commons.io.FileUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import tk.tahri.eval.desktop.config.AppPaths;
+import tk.tahri.eval.desktop.db.DatabaseManager;
 import tk.tahri.eval.desktop.document.entities.blueprint.BlueprintAnswer;
 import tk.tahri.eval.desktop.document.entities.blueprint.BlueprintPage;
 import tk.tahri.eval.desktop.document.entities.blueprint.BlueprintPaperAssessment;
@@ -28,7 +27,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-@Service
 public class EvaluationService {
 
     private static final Logger log = LoggerFactory.getLogger(EvaluationService.class);
@@ -36,24 +34,40 @@ public class EvaluationService {
     private final EvaluationRepository evaluationRepository;
     private final BlueprintPaperAssessmentRepository blueprintPaperAssessmentRepository;
     private final UncorrectedPageRepository uncorrectedPageRepository;
-
-    @Value("${eval.document.upload-dir:upload}")
-    private String uploadDirPath;
+    private final DatabaseManager databaseManager;
+    private final String uploadDirPath;
 
     public EvaluationService(EvaluationRepository evaluationRepository,
                              BlueprintPaperAssessmentRepository blueprintPaperAssessmentRepository,
                              UncorrectedPageRepository uncorrectedPageRepository) {
+        this(evaluationRepository, blueprintPaperAssessmentRepository, uncorrectedPageRepository, null);
+    }
+
+    public EvaluationService(EvaluationRepository evaluationRepository,
+                             BlueprintPaperAssessmentRepository blueprintPaperAssessmentRepository,
+                             UncorrectedPageRepository uncorrectedPageRepository,
+                             DatabaseManager databaseManager) {
         this.evaluationRepository = evaluationRepository;
         this.blueprintPaperAssessmentRepository = blueprintPaperAssessmentRepository;
         this.uncorrectedPageRepository = uncorrectedPageRepository;
+        this.databaseManager = databaseManager;
+        this.uploadDirPath = AppPaths.getUploadDir().toString();
+    }
+
+    private <T> T runInTx(DatabaseManager.TransactionWork<T> work) {
+        return databaseManager != null ? databaseManager.inTransaction(work) : work.execute();
+    }
+
+    private void runInTxVoid(Runnable work) {
+        if (databaseManager != null) {
+            databaseManager.inTransactionVoid(work);
+        } else {
+            work.run();
+        }
     }
 
     public List<Evaluation> getEvaluationsByGroup(String groupId) {
         return evaluationRepository.findByGroupIdOrderByCreatedAtDesc(groupId);
-    }
-
-    public List<Evaluation> getEvaluationsByCourse(String courseId) {
-        return getEvaluationsByGroup(courseId);
     }
 
     public Evaluation getEvaluation(String evaluationId) {
@@ -123,8 +137,11 @@ public class EvaluationService {
         return evaluationRepository.save(evaluation);
     }
 
-    @Transactional
     public void deleteEvaluation(String evaluationId) {
+        runInTxVoid(() -> deleteEvaluationInternal(evaluationId));
+    }
+
+    private void deleteEvaluationInternal(String evaluationId) {
         log.info("Suppression en cascade de l'évaluation {}", evaluationId);
 
         // 1. Suppression des copies / blueprints générés en base
@@ -182,33 +199,6 @@ public class EvaluationService {
         return evaluationRepository.save(evaluation);
     }
 
-    public Evaluation removeQuestion(String evaluationId, String questionId) {
-        Evaluation evaluation = getEvaluation(evaluationId);
-        if (evaluation.getState() != EvaluationState.CONCEPTION) {
-            throw new InvalidEvaluationStateException("Une évaluation dont le statut est « " + evaluation.getState() + " » ne peut plus être modifiée.");
-        }
-        List<Question> questions = new ArrayList<>(evaluation.getQuestions());
-        questions.removeIf(q -> q.id().equals(questionId));
-        evaluation.setQuestions(questions);
-        return evaluationRepository.save(evaluation);
-    }
-
-    public Evaluation updateQuestion(String evaluationId, Question updated) {
-        Evaluation evaluation = getEvaluation(evaluationId);
-        if (evaluation.getState() != EvaluationState.CONCEPTION) {
-            throw new InvalidEvaluationStateException("Une évaluation dont le statut est « " + evaluation.getState() + " » ne peut plus être modifiée.");
-        }
-        List<Question> questions = new ArrayList<>(evaluation.getQuestions());
-        for (int i = 0; i < questions.size(); i++) {
-            if (questions.get(i).id().equals(updated.id())) {
-                questions.set(i, updated);
-                break;
-            }
-        }
-        evaluation.setQuestions(questions);
-        return evaluationRepository.save(evaluation);
-    }
-
     public record AnswerKeyUpdateResult(
             Evaluation updatedEvaluation,
             Question updatedQuestion,
@@ -225,10 +215,15 @@ public class EvaluationService {
      * toutes les copies (blueprints) et recalcule immédiatement les états et scores
      * des copies déjà scannées.
      */
-    @Transactional
     public AnswerKeyUpdateResult updateAnswerKeyAfterPrint(String evaluationId,
                                                            String questionId,
                                                            Map<String, Boolean> correctByAnswerId) {
+        return runInTx(() -> updateAnswerKeyAfterPrintInternal(evaluationId, questionId, correctByAnswerId));
+    }
+
+    private AnswerKeyUpdateResult updateAnswerKeyAfterPrintInternal(String evaluationId,
+                                                                    String questionId,
+                                                                    Map<String, Boolean> correctByAnswerId) {
         if (questionId == null || questionId.isBlank()) {
             throw new IllegalArgumentException("L'identifiant de la question est requis.");
         }
@@ -370,14 +365,11 @@ public class EvaluationService {
         return q.getScore();
     }
 
-    public Evaluation setEvaluationState(String evaluationId, EvaluationState state) {
-        Evaluation evaluation = getEvaluation(evaluationId);
-        evaluation.setState(state);
-        return evaluationRepository.save(evaluation);
+    public Evaluation resetToConception(String evaluationId) {
+        return runInTx(() -> resetToConceptionInternal(evaluationId));
     }
 
-    @Transactional
-    public Evaluation resetToConception(String evaluationId) {
+    private Evaluation resetToConceptionInternal(String evaluationId) {
         log.info("Réinitialisation en mode conception de l'évaluation {}", evaluationId);
         Evaluation evaluation = getEvaluation(evaluationId);
         if (evaluation.getState() == EvaluationState.CONCEPTION) {

@@ -1,9 +1,7 @@
 package tk.tahri.eval.desktop.ui.controllers;
 
-import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
-import javafx.concurrent.Task;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.geometry.Pos;
@@ -18,8 +16,6 @@ import org.kordamp.ikonli.feather.Feather;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Lazy;
-import org.springframework.stereotype.Component;
 import tk.tahri.eval.desktop.config.AppPreferences;
 import tk.tahri.eval.desktop.document.services.DocumentService;
 import tk.tahri.eval.desktop.model.Group;
@@ -29,7 +25,6 @@ import tk.tahri.eval.desktop.service.GroupService;
 import tk.tahri.eval.desktop.service.EvaluationService;
 import tk.tahri.eval.desktop.ui.NotificationService;
 
-import java.io.File;
 import java.net.URL;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -37,7 +32,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.ResourceBundle;
 
-@Component
 public class EvaluationsViewController implements Initializable {
 
     private static final Logger log = LoggerFactory.getLogger(EvaluationsViewController.class);
@@ -77,7 +71,7 @@ public class EvaluationsViewController implements Initializable {
                                      DocumentService documentService,
                                      NotificationService notificationService,
                                      AppPreferences appPreferences,
-                                     @Lazy MainLayoutController mainLayoutController) {
+                                     MainLayoutController mainLayoutController) {
         this.groupService = groupService;
         this.evaluationService = evaluationService;
         this.documentService = documentService;
@@ -570,16 +564,8 @@ public class EvaluationsViewController implements Initializable {
         }
     }
 
-    public void setCourse(Group course) {
-        setGroup(course);
-    }
-
     public Group getCurrentGroup() {
         return currentGroup;
-    }
-
-    public Group getCurrentCourse() {
-        return getCurrentGroup();
     }
 
     public void selectGroup(String groupId) {
@@ -588,10 +574,6 @@ public class EvaluationsViewController implements Initializable {
         if (g != null) {
             setGroup(g);
         }
-    }
-
-    public void selectCourse(String courseId) {
-        selectGroup(courseId);
     }
 
     public void loadEvaluations(String groupId) {

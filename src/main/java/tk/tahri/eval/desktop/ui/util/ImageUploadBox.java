@@ -7,7 +7,6 @@ import javafx.beans.property.SimpleObjectProperty;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.Dragboard;
@@ -57,6 +56,7 @@ public class ImageUploadBox extends HBox {
         this.defaultTitle = defaultTitle != null ? defaultTitle : "Image";
         this.defaultHint = defaultHint != null ? defaultHint : "Format recommandé : PNG, JPG, WebP";
         this.displayMode = displayMode != null ? displayMode : DisplayMode.SQUARE;
+        super(14);
 
         initUI();
         initDragAndDrop();
@@ -65,7 +65,6 @@ public class ImageUploadBox extends HBox {
 
     private void initUI() {
         this.setAlignment(Pos.CENTER_LEFT);
-        this.setSpacing(14);
         this.getStyleClass().add("image-upload-box");
 
         // Panneau d'aperçu
@@ -293,9 +292,5 @@ public class ImageUploadBox extends HBox {
 
     public boolean hasImage() {
         return currentLoadedImage != null && !imageRemoved.get();
-    }
-
-    public Image getLoadedImage() {
-        return currentLoadedImage;
     }
 }

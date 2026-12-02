@@ -3,12 +3,10 @@ package tk.tahri.eval.desktop.ui;
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
-import org.springframework.stereotype.Service;
 
 import java.net.URL;
 import java.util.Optional;
 
-@Service
 public class NotificationService {
 
     public enum ToastType { INFO, SUCCESS, WARNING, ERROR }

@@ -1,20 +1,14 @@
 package tk.tahri.eval.desktop.model;
 
-import jakarta.persistence.*;
 import java.time.Instant;
 
-@Entity
-@Table(name = "\"groups\"")
 public class Group {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private String id;
 
     private String name;
     private String etablissement;
     private String section;
-    @Column(name = "academic_year")
     private String year;
     private String logoUrl;
     private String theme;

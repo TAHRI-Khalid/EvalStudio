@@ -3,8 +3,8 @@ package tk.tahri.eval.desktop;
 import tk.tahri.eval.desktop.config.AppPaths;
 
 /**
- * Lanceur principal pour JavaFX et Spring Boot.
- * Permet l'exécution en fat JAR autonome et le packaging natif avec jpackage
+ * Lanceur principal pour JavaFX (Java pur).
+ * Permet l'exécution en JAR autonome et le packaging natif avec jpackage
  * sans conflit avec le modular launcher de JavaFX.
  */
 public class Launcher {

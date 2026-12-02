@@ -1,6 +1,5 @@
 package tk.tahri.eval.desktop.ui.controllers;
 
-import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.concurrent.Task;
 import javafx.fxml.FXML;
@@ -16,9 +15,6 @@ import javafx.stage.FileChooser;
 import org.kordamp.ikonli.feather.Feather;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Lazy;
-import org.springframework.stereotype.Component;
 import tk.tahri.eval.desktop.config.AppPaths;
 import tk.tahri.eval.desktop.config.AppPreferences;
 import tk.tahri.eval.desktop.config.AppVersion;
@@ -31,16 +27,12 @@ import tk.tahri.eval.desktop.ui.NotificationService;
 import tk.tahri.eval.desktop.ui.util.AppRestartUtils;
 import tk.tahri.eval.desktop.ui.util.TaskProgressDialog;
 
-import java.awt.Desktop;
 import java.io.File;
 import java.net.URL;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ResourceBundle;
 
-@Component
 public class SettingsViewController implements Initializable {
 
     private static final Logger log = LoggerFactory.getLogger(SettingsViewController.class);
@@ -84,10 +76,9 @@ public class SettingsViewController implements Initializable {
     private final CheckboxClassifier checkboxClassifier;
     private final BackupService backupService;
 
-    @Value("${eval.document.model-path:model/eval_model.onnx}")
-    private String modelPath;
+    private final String modelPath;
 
-    public SettingsViewController(@Lazy MainLayoutController mainLayoutController,
+    public SettingsViewController(MainLayoutController mainLayoutController,
                                   AppPreferences appPreferences,
                                   NotificationService notificationService,
                                   GroupService groupService,
@@ -99,6 +90,7 @@ public class SettingsViewController implements Initializable {
         this.groupService = groupService;
         this.checkboxClassifier = checkboxClassifier;
         this.backupService = backupService;
+        this.modelPath = AppPaths.getModelPath().toString();
     }
 
     @Override
@@ -327,9 +319,7 @@ public class SettingsViewController implements Initializable {
             pause.play();
         });
 
-        Thread thread = new Thread(task, "ExportBackupThread");
-        thread.setDaemon(true);
-        thread.start();
+        Thread.ofVirtual().name("ExportBackupThread").start(task);
     }
 
     @FXML
@@ -422,9 +412,7 @@ public class SettingsViewController implements Initializable {
             AppRestartUtils.restart();
         });
 
-        Thread thread = new Thread(task, "ImportBackupThread");
-        thread.setDaemon(true);
-        thread.start();
+        Thread.ofVirtual().name("ImportBackupThread").start(task);
     }
 
     @FXML
@@ -432,7 +420,7 @@ public class SettingsViewController implements Initializable {
         boolean openCvOk = false;
         String openCvMsg = "";
         try {
-            nu.pattern.OpenCV.loadLocally();
+            tk.tahri.eval.desktop.config.OpenCvConfig.ensureLoaded();
             org.opencv.core.Mat m = org.opencv.core.Mat.eye(3, 3, org.opencv.core.CvType.CV_8UC1);
             openCvOk = (m.rows() == 3);
             openCvMsg = "OpenCV " + org.opencv.core.Core.VERSION;

@@ -1,20 +1,11 @@
 package tk.tahri.eval.desktop.document.entities;
 
-import jakarta.persistence.*;
-
-@Entity
-@Table(name = "uncorrected_pages", indexes = {
-        @Index(name = "uncorrected_eval_idx", columnList = "evaluationId")
-})
 public class UncorrectedPage {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private String id;
 
     private String filename;
 
-    @Enumerated(EnumType.STRING)
     private UncorrectedPageSource source;
 
     private String groupId;
@@ -38,8 +29,6 @@ public class UncorrectedPage {
     public void setSource(UncorrectedPageSource source) { this.source = source; }
     public String getGroupId() { return groupId; }
     public void setGroupId(String groupId) { this.groupId = groupId; }
-    public String getCourseId() { return groupId; }
-    public void setCourseId(String courseId) { this.groupId = courseId; }
     public String getEvaluationId() { return evaluationId; }
     public void setEvaluationId(String evaluationId) { this.evaluationId = evaluationId; }
 

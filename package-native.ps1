@@ -1,6 +1,6 @@
 ﻿param (
     [string]$PackageType = "msi",
-    [string]$AppVersion = "0.1.8"
+    [string]$AppVersion = "0.2.0"
 )
 
 $ErrorActionPreference = "Stop"
@@ -25,7 +25,7 @@ if (-not $JpackageCmd -and $env:JAVA_HOME) {
 }
 
 if (-not $JpackageCmd) {
-    Write-Error "ERREUR : 'jpackage' n'a pas été trouvé. Assurez-vous d'avoir installé un JDK 25+ et configuré JAVA_HOME."
+    Write-Error "ERREUR : 'jpackage' n'a pas été trouvé. Assurez-vous d'avoir installé un JDK 27+ et configuré JAVA_HOME."
     exit 1
 }
 
@@ -95,7 +95,7 @@ $JpackageArgs = @(
     "--description", "Studio d evaluation et correction d epreuves Desktop",
     "--input", (Resolve-Path $InputDir).Path,
     "--main-jar", "eval_desktop.jar",
-    "--main-class", "org.springframework.boot.loader.launch.JarLauncher",
+    "--main-class", "tk.tahri.eval.desktop.Launcher",
     "--dest", (Resolve-Path $DistDir).Path,
     "--type", $PackageType,
     "--java-options", "--enable-native-access=ALL-UNNAMED",

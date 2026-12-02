@@ -18,9 +18,8 @@ import org.opencv.imgproc.Imgproc;
 import org.opencv.imgproc.Moments;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
+import tk.tahri.eval.desktop.config.AppPaths;
+import tk.tahri.eval.desktop.config.OpenCvConfig;
 import tk.tahri.eval.desktop.document.dto.Barcode;
 import tk.tahri.eval.desktop.document.dto.MarkLocation;
 import tk.tahri.eval.desktop.document.dto.TaskProgress;
@@ -32,7 +31,6 @@ import tk.tahri.eval.desktop.document.entities.blueprint.BlueprintAnswer;
 import tk.tahri.eval.desktop.document.entities.blueprint.BlueprintPage;
 import tk.tahri.eval.desktop.document.entities.blueprint.BlueprintPaperAssessment;
 import tk.tahri.eval.desktop.document.repositories.BlueprintPaperAssessmentRepository;
-import tk.tahri.eval.desktop.exception.InvalidEvaluationStateException;
 import tk.tahri.eval.desktop.exception.NotFoundException;
 import tk.tahri.eval.desktop.model.Evaluation;
 import tk.tahri.eval.desktop.model.EvaluationState;
@@ -50,7 +48,6 @@ import java.util.function.Consumer;
 record CornerData(Point point, Rect rect, List<MarkLocation> markLocations) {
 }
 
-@Service
 public class DocumentProcessingService {
 
     private static final Logger log = LoggerFactory.getLogger(DocumentProcessingService.class);
@@ -64,9 +61,7 @@ public class DocumentProcessingService {
     private final BlueprintPaperAssessmentRepository blueprintPaperAssessmentRepository;
     private final UncorrectedPageService uncorrectedPageService;
     private final CheckboxClassifier checkboxClassifier;
-
-    @Value("${eval.document.upload-dir:upload}")
-    private String uploadDirPath;
+    private final String uploadDirPath;
 
     public record ProcessingResult(int totalPages, int correctedPages, int uncorrectedPages) {
     }
@@ -74,7 +69,6 @@ public class DocumentProcessingService {
     public record ReannotationResult(int reannotatedPages, int missingPages) {
     }
 
-    @Autowired
     public DocumentProcessingService(EvaluationRepository evaluationRepository,
                                      BlueprintPaperAssessmentRepository blueprintPaperAssessmentRepository,
                                      UncorrectedPageService uncorrectedPageService,
@@ -83,6 +77,7 @@ public class DocumentProcessingService {
         this.blueprintPaperAssessmentRepository = blueprintPaperAssessmentRepository;
         this.uncorrectedPageService = uncorrectedPageService;
         this.checkboxClassifier = checkboxClassifier;
+        this.uploadDirPath = AppPaths.getUploadDir().toString();
     }
 
     public ProcessingResult processScanFile(String groupId, String evaluationId, File file,
@@ -107,6 +102,7 @@ public class DocumentProcessingService {
 
     public ProcessingResult processScanFile(String groupId, String evaluationId, File file,
                                             TaskProgressTracker tracker) throws IOException {
+        OpenCvConfig.ensureLoaded();
         var evaluation = evaluationRepository.findById(evaluationId)
                 .filter(e -> groupId.equals(e.groupId()))
                 .orElseThrow(() -> new NotFoundException("Évaluation introuvable : " + evaluationId));
@@ -715,6 +711,7 @@ public class DocumentProcessingService {
                                               String evaluationId,
                                               Set<String> pageIds,
                                               TaskProgressTracker tracker) throws IOException {
+        OpenCvConfig.ensureLoaded();
         if (pageIds == null || pageIds.isEmpty()) {
             if (tracker != null) {
                 tracker.setComplete("Aucune copie annotée à régénérer.");

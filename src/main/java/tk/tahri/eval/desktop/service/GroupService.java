@@ -1,9 +1,6 @@
 package tk.tahri.eval.desktop.service;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import tk.tahri.eval.desktop.db.DatabaseManager;
 import tk.tahri.eval.desktop.exception.NotFoundException;
 import tk.tahri.eval.desktop.model.Group;
 import tk.tahri.eval.desktop.model.GroupRole;
@@ -17,27 +14,35 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 
-@Service
 public class GroupService {
-
-    private static final Logger log = LoggerFactory.getLogger(GroupService.class);
 
     private final GroupRepository groupRepository;
     private final EnrollmentRepository enrollmentRepository;
     private final ImageStorageService imageStorageService;
     private final StudentExcelService studentExcelService;
     private final EvaluationService evaluationService;
+    private final DatabaseManager databaseManager;
 
     public GroupService(GroupRepository groupRepository,
                         EnrollmentRepository enrollmentRepository,
                         ImageStorageService imageStorageService,
                         StudentExcelService studentExcelService,
                         EvaluationService evaluationService) {
+        this(groupRepository, enrollmentRepository, imageStorageService, studentExcelService, evaluationService, null);
+    }
+
+    public GroupService(GroupRepository groupRepository,
+                        EnrollmentRepository enrollmentRepository,
+                        ImageStorageService imageStorageService,
+                        StudentExcelService studentExcelService,
+                        EvaluationService evaluationService,
+                        DatabaseManager databaseManager) {
         this.groupRepository = groupRepository;
         this.enrollmentRepository = enrollmentRepository;
         this.imageStorageService = imageStorageService;
         this.studentExcelService = studentExcelService;
         this.evaluationService = evaluationService;
+        this.databaseManager = databaseManager;
     }
 
     public List<Group> getAllGroups() {
@@ -62,13 +67,19 @@ public class GroupService {
         return groupRepository.save(group);
     }
 
-    @Transactional
     public void deleteGroup(String groupId) {
-        for (var eval : evaluationService.getEvaluationsByGroup(groupId)) {
-            evaluationService.deleteEvaluation(eval.getId());
+        Runnable action = () -> {
+            for (var eval : evaluationService.getEvaluationsByGroup(groupId)) {
+                evaluationService.deleteEvaluation(eval.getId());
+            }
+            enrollmentRepository.deleteByGroupId(groupId);
+            groupRepository.deleteById(groupId);
+        };
+        if (databaseManager != null) {
+            databaseManager.inTransactionVoid(action);
+        } else {
+            action.run();
         }
-        enrollmentRepository.deleteByGroupId(groupId);
-        groupRepository.deleteById(groupId);
     }
 
     public List<Enrollment> getStudents(String groupId) {
@@ -120,10 +131,4 @@ public class GroupService {
             return count;
         }
     }
-
-    // Backward compatibility aliases
-    public List<Group> getAllCourses() { return getAllGroups(); }
-    public Group getCourse(String id) { return getGroup(id); }
-    public Group saveCourse(Group group, File logoFile) { return saveGroup(group, logoFile); }
-    public void deleteCourse(String courseId) { deleteGroup(courseId); }
 }

@@ -2,9 +2,6 @@ package tk.tahri.eval.desktop.service;
 
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Service;
 import tk.tahri.eval.desktop.model.Answer;
 import tk.tahri.eval.desktop.model.Question;
 
@@ -16,10 +13,7 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-@Service
 public class QuestionExcelService {
-
-    private static final Logger log = LoggerFactory.getLogger(QuestionExcelService.class);
 
     public static final int MIN_ANSWERS = 2;
     public static final int MAX_ANSWERS = 7;
@@ -217,52 +211,6 @@ public class QuestionExcelService {
                 workbook.write(fos);
             }
         }
-    }
-
-    /**
-     * Génère un modèle Excel vierge pré-rempli avec des lignes d'exemple.
-     */
-    public void generateTemplateExcel(File targetFile) throws IOException {
-        List<Question> sampleQuestions = List.of(
-                new Question(
-                        UUID.randomUUID().toString(),
-                        "Quelle est la capitale du Maroc ?",
-                        null,
-                        false,
-                        1.0, 0.0, 0.0,
-                        List.of(
-                                new Answer(UUID.randomUUID().toString(), "Casablanca", false),
-                                new Answer(UUID.randomUUID().toString(), "Rabat", true),
-                                new Answer(UUID.randomUUID().toString(), "Fès", false),
-                                new Answer(UUID.randomUUID().toString(), "Tanger", false)
-                        )
-                ),
-                new Question(
-                        UUID.randomUUID().toString(),
-                        "Quels langages sont orientés objet ?",
-                        null,
-                        true,
-                        1.0, 0.0, 0.0,
-                        List.of(
-                                new Answer(UUID.randomUUID().toString(), "Java", true),
-                                new Answer(UUID.randomUUID().toString(), "C", false),
-                                new Answer(UUID.randomUUID().toString(), "C++", true),
-                                new Answer(UUID.randomUUID().toString(), "Python", true)
-                        )
-                ),
-                new Question(
-                        UUID.randomUUID().toString(),
-                        "La Terre tourne autour du Soleil.",
-                        null,
-                        false,
-                        1.0, 0.0, 0.0,
-                        List.of(
-                                new Answer(UUID.randomUUID().toString(), "Vrai", true),
-                                new Answer(UUID.randomUUID().toString(), "Faux", false)
-                        )
-                )
-        );
-        exportQuestionsToExcel(sampleQuestions, targetFile);
     }
 
     /**

@@ -1,12 +1,15 @@
 package tk.tahri.eval.desktop.repository;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
 import tk.tahri.eval.desktop.model.Group;
 
 import java.util.List;
+import java.util.Optional;
 
-@Repository
-public interface GroupRepository extends JpaRepository<Group, String> {
+public interface GroupRepository {
+    Group save(Group group);
+    Optional<Group> findById(String id);
+    List<Group> findAll();
     List<Group> findAllByOrderByCreatedAtDesc();
+    void deleteById(String id);
+    long count();
 }

@@ -13,10 +13,8 @@ import javafx.geometry.Rectangle2D;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
-import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
 import javafx.stage.FileChooser;
@@ -26,9 +24,6 @@ import org.kordamp.ikonli.feather.Feather;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Lazy;
-import org.springframework.stereotype.Component;
-import tk.tahri.eval.desktop.document.dto.TaskProgress;
 import tk.tahri.eval.desktop.document.dto.TaskProgressTracker;
 import tk.tahri.eval.desktop.document.services.DocumentProcessingService;
 import tk.tahri.eval.desktop.document.services.DocumentService;
@@ -41,7 +36,6 @@ import tk.tahri.eval.desktop.service.GroupService;
 import tk.tahri.eval.desktop.service.ImageStorageService;
 import tk.tahri.eval.desktop.service.QuestionExcelService;
 import tk.tahri.eval.desktop.ui.NotificationService;
-import tk.tahri.eval.desktop.ui.util.DesktopFileViewer;
 import tk.tahri.eval.desktop.ui.util.ImageUtils;
 import tk.tahri.eval.desktop.ui.util.ImageUploadBox;
 import tk.tahri.eval.desktop.ui.util.ImportQuestionsDialog;
@@ -60,10 +54,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 
-@Component
 public class EvaluationBuilderController implements Initializable {
 
     private static final Logger log = LoggerFactory.getLogger(EvaluationBuilderController.class);
@@ -118,7 +109,7 @@ public class EvaluationBuilderController implements Initializable {
                                        DocumentService documentService,
                                        DocumentProcessingService documentProcessingService,
                                        NotificationService notificationService,
-                                       @Lazy MainLayoutController mainLayoutController,
+                                       MainLayoutController mainLayoutController,
                                        ImageStorageService imageStorageService,
                                        QuestionExcelService questionExcelService) {
         this.evaluationService = evaluationService;

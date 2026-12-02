@@ -4,21 +4,18 @@ import ai.onnxruntime.OnnxTensor;
 import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtException;
 import ai.onnxruntime.OrtSession;
-import jakarta.annotation.PostConstruct;
-import jakarta.annotation.PreDestroy;
 import org.opencv.core.Mat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
+import tk.tahri.eval.desktop.config.AppPaths;
 
 import java.nio.FloatBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
 
-@Service
 public class CheckboxClassifier implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(CheckboxClassifier.class);
@@ -27,48 +24,66 @@ public class CheckboxClassifier implements AutoCloseable {
     private static final int PIXELS_PER_CROP = CROP_SIZE * CROP_SIZE;
 
     private final String modelPath;
-    private OrtEnvironment env;
-    private OrtSession session;
+    private final ReentrantLock lifecycleLock = new ReentrantLock();
+    private volatile OrtEnvironment env;
+    private volatile OrtSession session;
 
-    public CheckboxClassifier(@Value("${eval.document.model-path:model/eval_model.onnx}") String modelPath) {
+    public CheckboxClassifier() {
+        this(AppPaths.getModelPath().toString());
+    }
+
+    public CheckboxClassifier(String modelPath) {
         this.modelPath = modelPath;
     }
 
-    @PostConstruct
-    public synchronized void init() {
-        try {
-            Path path = Path.of(modelPath);
-            if (!Files.exists(path) || Files.size(path) == 0) {
-                try (var in = getClass().getResourceAsStream("/model/eval_model.onnx")) {
-                    if (in != null) {
-                        if (path.getParent() != null) {
-                            Files.createDirectories(path.getParent());
-                        }
-                        Files.copy(in, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                        log.info("Modèle ONNX extrait depuis le classpath vers : {}", path.toAbsolutePath());
-                    }
-                } catch (Exception ex) {
-                    log.warn("Impossible d'extraire le modèle ONNX depuis le classpath : {}", ex.getMessage());
-                }
-            }
+    public void ensureInitialized() {
+        if (session == null || env == null) {
+            init();
+        }
+    }
 
-            if (!Files.exists(path)) {
-                log.warn("Fichier modèle ONNX introuvable à : {}", path.toAbsolutePath());
+    public void init() {
+        lifecycleLock.lock();
+        try {
+            if (session != null && env != null) {
                 return;
             }
+            try {
+                Path path = Path.of(modelPath);
+                if (!Files.exists(path) || Files.size(path) == 0) {
+                    try (var in = getClass().getResourceAsStream("/model/eval_model.onnx")) {
+                        if (in != null) {
+                            if (path.getParent() != null) {
+                                Files.createDirectories(path.getParent());
+                            }
+                            Files.copy(in, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                            log.info("Modèle ONNX extrait depuis le classpath vers : {}", path.toAbsolutePath());
+                        }
+                    } catch (Exception ex) {
+                        log.warn("Impossible d'extraire le modèle ONNX depuis le classpath : {}", ex.getMessage());
+                    }
+                }
 
-            this.env = OrtEnvironment.getEnvironment();
-            try (var options = new OrtSession.SessionOptions()) {
-                options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
-                int threads = Math.max(1, Runtime.getRuntime().availableProcessors());
-                options.setIntraOpNumThreads(threads);
-                this.session = env.createSession(modelPath, options);
+                if (!Files.exists(path)) {
+                    log.warn("Fichier modèle ONNX introuvable à : {}", path.toAbsolutePath());
+                    return;
+                }
+
+                this.env = OrtEnvironment.getEnvironment();
+                try (var options = new OrtSession.SessionOptions()) {
+                    options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
+                    int threads = Math.max(1, Runtime.getRuntime().availableProcessors());
+                    options.setIntraOpNumThreads(threads);
+                    this.session = env.createSession(modelPath, options);
+                }
+
+                log.info("ONNX Runtime initialisé avec le modèle : {} (inputs: {}, outputs: {})",
+                        modelPath, session.getInputNames(), session.getOutputNames());
+            } catch (Exception e) {
+                log.error("Échec de l'initialisation de la session ONNX Runtime pour le modèle : {}", modelPath, e);
             }
-
-            log.info("ONNX Runtime initialisé avec le modèle : {} (inputs: {}, outputs: {})",
-                    modelPath, session.getInputNames(), session.getOutputNames());
-        } catch (Exception e) {
-            log.error("Échec de l'initialisation de la session ONNX Runtime pour le modèle : {}", modelPath, e);
+        } finally {
+            lifecycleLock.unlock();
         }
     }
 
@@ -77,6 +92,7 @@ public class CheckboxClassifier implements AutoCloseable {
             return new int[0];
         }
 
+        ensureInitialized();
         if (session == null || env == null) {
             throw new IllegalStateException("La session ONNX Runtime n'est pas initialisée");
         }
@@ -138,21 +154,25 @@ public class CheckboxClassifier implements AutoCloseable {
         return modelPath;
     }
 
-    @PreDestroy
     @Override
-    public synchronized void close() {
-        if (session != null) {
-            try {
-                session.close();
-            } catch (OrtException e) {
-                log.warn("Erreur à la fermeture d'OrtSession", e);
+    public void close() {
+        lifecycleLock.lock();
+        try {
+            if (session != null) {
+                try {
+                    session.close();
+                } catch (OrtException e) {
+                    log.warn("Erreur à la fermeture d'OrtSession", e);
+                }
+                session = null;
             }
-            session = null;
+            if (env != null) {
+                env.close();
+                env = null;
+            }
+            log.info("Ressources ONNX Runtime libérées");
+        } finally {
+            lifecycleLock.unlock();
         }
-        if (env != null) {
-            env.close();
-            env = null;
-        }
-        log.info("Ressources ONNX Runtime libérées");
     }
 }

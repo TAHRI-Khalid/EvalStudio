@@ -1,29 +1,18 @@
 package tk.tahri.eval.desktop.model;
 
-import jakarta.persistence.*;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
-
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-@Entity
-@Table(name = "evaluations", indexes = {
-        @Index(name = "group_created_idx", columnList = "groupId, createdAt")
-})
 public class Evaluation {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private String id;
 
     public static final String TYPE_FIN_MODULE = "Évaluation de Fin de Module";
     public static final String TYPE_CONTROLE_CONTINU = "Contrôle Continu";
 
-    @Enumerated(EnumType.STRING)
     private EvaluationState state = EvaluationState.CONCEPTION;
 
     private LocalDate createdAt = LocalDate.now();
@@ -42,8 +31,6 @@ public class Evaluation {
     private int columnCount = 1;
     private boolean doubleSided = true;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "json")
     private List<Question> questions = new ArrayList<>();
 
     private String groupId;
@@ -159,8 +146,6 @@ public class Evaluation {
     public void setQuestions(List<Question> questions) { this.questions = questions; }
     public String getGroupId() { return groupId; }
     public void setGroupId(String groupId) { this.groupId = groupId; }
-    public String getCourseId() { return groupId; }
-    public void setCourseId(String courseId) { this.groupId = courseId; }
     public String getUid() { return uid; }
     public void setUid(String uid) { this.uid = uid; }
     public boolean isEnable() { return enable; }

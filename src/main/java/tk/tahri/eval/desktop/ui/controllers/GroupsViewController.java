@@ -16,15 +16,11 @@ import javafx.scene.image.ImageView;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.*;
 import javafx.scene.shape.Circle;
-import javafx.scene.shape.Rectangle;
-import javafx.stage.FileChooser;
 import javafx.stage.Window;
 import org.kordamp.ikonli.feather.Feather;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Lazy;
-import org.springframework.stereotype.Component;
 import tk.tahri.eval.desktop.model.Group;
 import tk.tahri.eval.desktop.service.GroupService;
 import tk.tahri.eval.desktop.service.ImageStorageService;
@@ -32,22 +28,15 @@ import tk.tahri.eval.desktop.ui.NotificationService;
 import tk.tahri.eval.desktop.ui.util.ImageUtils;
 import tk.tahri.eval.desktop.ui.util.ImageUploadBox;
 
-import javafx.embed.swing.SwingFXUtils;
-import java.awt.image.BufferedImage;
 import java.io.File;
-import java.io.InputStream;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import javax.imageio.ImageIO;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.ResourceBundle;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 
-@Component
 public class GroupsViewController implements Initializable {
 
     private static final Logger log = LoggerFactory.getLogger(GroupsViewController.class);
@@ -76,7 +65,7 @@ public class GroupsViewController implements Initializable {
 
     public GroupsViewController(GroupService groupService,
                                 NotificationService notificationService,
-                                @Lazy MainLayoutController mainLayoutController,
+                                MainLayoutController mainLayoutController,
                                 ImageStorageService imageStorageService) {
         this.groupService = groupService;
         this.notificationService = notificationService;
@@ -106,10 +95,6 @@ public class GroupsViewController implements Initializable {
             lblGroupCount.setText(count + " groupe" + (count > 1 ? "s" : ""));
         }
         renderCards();
-    }
-
-    public void loadCourses() {
-        loadGroups();
     }
 
     private void renderCards() {
@@ -348,15 +333,6 @@ public class GroupsViewController implements Initializable {
     @FXML
     public void onNewGroup() {
         showGroupDialog(null);
-    }
-
-    @FXML
-    public void onNewCourse() {
-        onNewGroup();
-    }
-
-    private Image loadImageFromFile(File file) {
-        return ImageUtils.loadImage(file);
     }
 
     private void showGroupDialog(Group existing) {

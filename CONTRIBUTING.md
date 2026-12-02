@@ -31,7 +31,7 @@ Les idées d'améliorations ou de nouvelles fonctionnalités sont les bienvenues
 
 ### Prérequis
 
-- JDK 25+
+- JDK 27+
 - Git
 
 ### Workflow Git (Pull Request / Merge Request)

@@ -1,6 +1,5 @@
 package tk.tahri.eval.desktop.document.services;
 
-import org.springframework.stereotype.Service;
 import tk.tahri.eval.desktop.document.dto.GradeStatistics;
 import tk.tahri.eval.desktop.document.dto.GradesResponse;
 import tk.tahri.eval.desktop.document.dto.QuestionStatistics;
@@ -22,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-@Service
 public class GradeService {
 
     private final EvaluationRepository evaluationRepository;

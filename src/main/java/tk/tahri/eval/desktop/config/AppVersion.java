@@ -13,7 +13,7 @@ import java.util.Properties;
 public final class AppVersion {
 
     private static final Logger log = LoggerFactory.getLogger(AppVersion.class);
-    private static final String DEFAULT_FALLBACK_VERSION = "0.1.8";
+    private static final String DEFAULT_FALLBACK_VERSION = "0.2.0";
     private static volatile String cachedVersion;
 
     private AppVersion() {}

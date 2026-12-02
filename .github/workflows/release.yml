@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version de release (ex: 0.1.8)'
+        description: 'Version de release (ex: 0.2.0)'
         required: true
-        default: '0.1.8'
+        default: '0.2.0'
 
 permissions:
   contents: write
@@ -36,10 +36,10 @@ jobs:
           echo "VERSION=$VERSION" >> $GITHUB_ENV
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
 
-      - name: Set up JDK 25
+      - name: Set up JDK 27
         uses: actions/setup-java@v5
         with:
-          java-version: '25'
+          java-version: '27'
           distribution: 'oracle'
           cache: maven
 
@@ -99,10 +99,10 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> $GITHUB_ENV
 
-      - name: Set up JDK 25
+      - name: Set up JDK 27
         uses: actions/setup-java@v5
         with:
-          java-version: '25'
+          java-version: '27'
           distribution: 'oracle'
           cache: maven
 
@@ -165,10 +165,10 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> $GITHUB_ENV
 
-      - name: Set up JDK 25
+      - name: Set up JDK 27
         uses: actions/setup-java@v5
         with:
-          java-version: '25'
+          java-version: '27'
           distribution: 'oracle'
           cache: maven
 
@@ -274,10 +274,10 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - name: Set up Intel JDK 25
+      - name: Set up Intel JDK 27
         uses: actions/setup-java@v5
         with:
-          java-version: '25'
+          java-version: '27'
           distribution: 'oracle'
           cache: maven
 

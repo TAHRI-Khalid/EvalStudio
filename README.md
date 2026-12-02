@@ -10,9 +10,8 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL%20v3-blue.svg" alt="License AGPL v3"></a>
-  <img src="https://img.shields.io/badge/Java-25-orange.svg" alt="Java 25">
-  <img src="https://img.shields.io/badge/JavaFX-25-purple.svg" alt="JavaFX 25">
-  <img src="https://img.shields.io/badge/Spring%20Boot-4.1.0-brightgreen.svg" alt="Spring Boot 4">
+  <img src="https://img.shields.io/badge/Java-27-orange.svg" alt="Java 27">
+  <img src="https://img.shields.io/badge/JavaFX-27-purple.svg" alt="JavaFX 27">
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg" alt="Platforms">
 </p>
 
@@ -34,7 +33,7 @@
 - 📑 **Visualiseur PDF intégré** : Contrôle immédiat des épreuves et des copies numérisées sans quitter l'application.
 - 👥 **Gestion des groupes & étudiants** : Espaces de travail par groupe, import/export des listes et notes au format Excel (`.xlsx`).
 - 💾 **100% Autonome & Données locales** : Fonctionnement hors-ligne garanti avec base de données embarquée H2 en mode fichier.
-- 🎨 **Interface moderne** : Interface graphique fluide construite avec JavaFX 25, AtlantaFX et le jeu d'icônes Feather.
+- 🎨 **Interface moderne** : Interface graphique fluide construite avec JavaFX 27, AtlantaFX et le jeu d'icônes Feather.
 
 ---
 
@@ -48,15 +47,15 @@ Les versions précompilées sont disponibles dans l'onglet [**Releases**](https:
 | **macOS (Apple Silicon)** | `.dmg` / `.tar.gz` (`arm64`) | Glissez l'application dans le dossier `Applications`. *(Au premier lancement : clic-droit > Ouvrir)* |
 | **macOS (Intel)** | `.dmg` / `.tar.gz` (`x64`) | Glissez l'application dans le dossier `Applications`. *(Au premier lancement : clic-droit > Ouvrir)* |
 | **Linux** | `.deb` / `.rpm` / `.tar.gz` | Installez via votre gestionnaire de paquets (`sudo dpkg -i ...` ou `sudo rpm -i ...`). |
-| **Universel** | `.jar` | Exécutable multi-OS nécessitant Java 25 (`java -jar eval_desktop.jar`). |
+| **Universel** | `.jar` | Exécutable multi-OS nécessitant Java 27 (`java -jar eval_desktop.jar`). |
 
 ---
 
 ## 🛠️ Stack Technique
 
-- **Langage** : Java 25 (Virtual Threads)
-- **Framework applicatif** : Spring Boot 4 (Data JPA, Validation)
-- **Interface graphique** : JavaFX 25 + [AtlantaFX](https://github.com/mkpaz/atlantafx) (Thème) + [Ikonli](https://kordamp.org/ikonli/) (Feather Icons)
+- **Langage** : Java 27 (Virtual Threads)
+- **Framework applicatif** : `AppContext` (Java pur, démarrage rapide)
+- **Interface graphique** : JavaFX 27 + [AtlantaFX](https://github.com/mkpaz/atlantafx) (Thème) + [Ikonli](https://kordamp.org/ikonli/) (Feather Icons)
 - **Base de données** : H2 Database (stockage local fichier)
 - **Traitement de documents** : Apache PDFBox 3.0, Apache POI 5.4 (Excel), ZXing (PDF417)
 - **Vision par ordinateur & IA** : OpenCV (OpenPnP 4.9), ONNX Runtime 1.20
@@ -67,7 +66,7 @@ Les versions précompilées sont disponibles dans l'onglet [**Releases**](https:
 
 ### Prérequis
 
-- **JDK 25** ou supérieur installé ([Adoptium Temurin](https://adoptium.net/) ou OpenJDK).
+- **JDK 27** ou supérieur installé ([Adoptium Temurin](https://adoptium.net/) ou OpenJDK).
 - **Git** et **Maven** (le wrapper `./mvnw` est inclus dans le projet).
 
 ### Cloner le projet
@@ -94,7 +93,7 @@ mvnw.cmd clean compile javafx:run
 ```bash
 ./mvnw clean package -DskipTests
 ```
-Le fichier JAR exécutable est généré dans `target/eval_desktop-0.1.8.jar`.
+Le fichier JAR exécutable est généré dans `target/eval_desktop-0.2.0.jar`.
 
 ---
 

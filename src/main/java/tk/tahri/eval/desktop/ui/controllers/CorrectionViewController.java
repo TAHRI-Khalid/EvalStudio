@@ -24,8 +24,6 @@ import org.kordamp.ikonli.feather.Feather;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Lazy;
-import org.springframework.stereotype.Component;
 import tk.tahri.eval.desktop.config.AppPreferences;
 import tk.tahri.eval.desktop.document.dto.QuestionStatistics;
 import tk.tahri.eval.desktop.document.dto.StudentGrade;
@@ -47,7 +45,6 @@ import java.net.URL;
 import java.time.format.DateTimeFormatter;
 import java.util.ResourceBundle;
 
-@Component
 public class CorrectionViewController implements Initializable {
 
     private static final Logger log = LoggerFactory.getLogger(CorrectionViewController.class);
@@ -151,7 +148,7 @@ public class CorrectionViewController implements Initializable {
                                     GradeService gradeService,
                                     NotificationService notificationService,
                                     AppPreferences appPreferences,
-                                    @Lazy MainLayoutController mainLayoutController) {
+                                    MainLayoutController mainLayoutController) {
         this.groupService = groupService;
         this.evaluationService = evaluationService;
         this.documentProcessingService = documentProcessingService;
@@ -997,13 +994,9 @@ public class CorrectionViewController implements Initializable {
         showSelectionView();
     }
 
-    public void setCourse(Group course) { setGroup(course); }
-
     public Group getCurrentGroup() {
         return currentGroup;
     }
-
-    public Group getCurrentCourse() { return getCurrentGroup(); }
 
     public void selectGroup(String groupId) {
         if (groupId == null) return;
@@ -1012,8 +1005,6 @@ public class CorrectionViewController implements Initializable {
             setGroup(g);
         }
     }
-
-    public void selectCourse(String courseId) { selectGroup(courseId); }
 
     public void loadEvaluationsForGroup(String groupId) {
         if (groupId == null) {
@@ -1039,8 +1030,6 @@ public class CorrectionViewController implements Initializable {
             renderCards();
         }
     }
-
-    public void loadEvaluationsForCourse(String courseId) { loadEvaluationsForGroup(courseId); }
 
     private void setScanFile(File file) {
         this.selectedScanFile = file;
@@ -1526,9 +1515,5 @@ public class CorrectionViewController implements Initializable {
         } else {
             showSelectionView();
         }
-    }
-
-    public void selectCourseAndEvaluation(String courseId, String evaluationId) {
-        selectGroupAndEvaluation(courseId, evaluationId);
     }
 }

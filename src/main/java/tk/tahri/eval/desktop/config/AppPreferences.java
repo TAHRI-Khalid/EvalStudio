@@ -2,15 +2,14 @@ package tk.tahri.eval.desktop.config;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
-@Component
 public class AppPreferences {
 
     private static final Logger log = LoggerFactory.getLogger(AppPreferences.class);
@@ -26,23 +25,29 @@ public class AppPreferences {
 
     private final Properties properties = new Properties();
     private final Path prefPath;
+    private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
 
     public AppPreferences() {
         this.prefPath = AppPaths.getDataDir().resolve(PREF_FILE);
         load();
     }
 
-    private synchronized void load() {
-        if (Files.exists(prefPath)) {
-            try (InputStream in = Files.newInputStream(prefPath)) {
-                properties.load(in);
-            } catch (Exception e) {
-                log.warn("Impossible de charger les préférences utilisateur depuis {} : {}", prefPath, e.getMessage());
+    private void load() {
+        lock.writeLock().lock();
+        try {
+            if (Files.exists(prefPath)) {
+                try (InputStream in = Files.newInputStream(prefPath)) {
+                    properties.load(in);
+                } catch (Exception e) {
+                    log.warn("Impossible de charger les préférences utilisateur depuis {} : {}", prefPath, e.getMessage());
+                }
             }
+        } finally {
+            lock.writeLock().unlock();
         }
     }
 
-    private synchronized void save() {
+    private void save() {
         try {
             if (prefPath.getParent() != null) {
                 Files.createDirectories(prefPath.getParent());
@@ -55,17 +60,27 @@ public class AppPreferences {
         }
     }
 
-    public synchronized String get(String key, String defaultValue) {
-        return properties.getProperty(key, defaultValue);
+    public String get(String key, String defaultValue) {
+        lock.readLock().lock();
+        try {
+            return properties.getProperty(key, defaultValue);
+        } finally {
+            lock.readLock().unlock();
+        }
     }
 
-    public synchronized void set(String key, String value) {
-        if (value == null) {
-            properties.remove(key);
-        } else {
-            properties.setProperty(key, value);
+    public void set(String key, String value) {
+        lock.writeLock().lock();
+        try {
+            if (value == null) {
+                properties.remove(key);
+            } else {
+                properties.setProperty(key, value);
+            }
+            save();
+        } finally {
+            lock.writeLock().unlock();
         }
-        save();
     }
 
     public ViewMode getViewMode(String key, ViewMode defaultMode) {

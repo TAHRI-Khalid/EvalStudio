@@ -1,16 +1,9 @@
 package tk.tahri.eval.desktop.model;
 
-import jakarta.persistence.*;
 import java.time.Instant;
 
-@Entity
-@Table(name = "enrollments", indexes = {
-        @Index(name = "group_role_enable_idx", columnList = "groupId, role, enable")
-})
 public class Enrollment {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private String id;
 
     private String uid;
@@ -19,7 +12,6 @@ public class Enrollment {
     private String lastName;
     private String matriculation;
 
-    @Enumerated(EnumType.STRING)
     private GroupRole role = GroupRole.STUDENT;
 
     private Instant enrolledAt = Instant.now();
@@ -61,19 +53,6 @@ public class Enrollment {
 
     public void setGroupId(String groupId) {
         this.groupId = groupId;
-    }
-
-    // Compatibility methods for courseId
-    public String getCourseId() {
-        return groupId;
-    }
-
-    public void setCourseId(String courseId) {
-        this.groupId = courseId;
-    }
-
-    public String courseId() {
-        return groupId;
     }
 
     public String groupId() {

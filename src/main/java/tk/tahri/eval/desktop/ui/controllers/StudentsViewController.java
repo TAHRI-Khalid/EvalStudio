@@ -15,8 +15,6 @@ import org.kordamp.ikonli.feather.Feather;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Lazy;
-import org.springframework.stereotype.Component;
 import tk.tahri.eval.desktop.model.Group;
 import tk.tahri.eval.desktop.model.Enrollment;
 import tk.tahri.eval.desktop.service.GroupService;
@@ -29,7 +27,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.ResourceBundle;
 
-@Component
 public class StudentsViewController implements Initializable {
 
     private static final Logger log = LoggerFactory.getLogger(StudentsViewController.class);
@@ -67,7 +64,7 @@ public class StudentsViewController implements Initializable {
 
     public StudentsViewController(GroupService groupService,
                                   NotificationService notificationService,
-                                  @Lazy MainLayoutController mainLayoutController) {
+                                  MainLayoutController mainLayoutController) {
         this.groupService = groupService;
         this.notificationService = notificationService;
         this.mainLayoutController = mainLayoutController;
@@ -223,16 +220,8 @@ public class StudentsViewController implements Initializable {
         }
     }
 
-    public void setCourse(Group course) {
-        setGroup(course);
-    }
-
     public Group getCurrentGroup() {
         return currentGroup;
-    }
-
-    public Group getCurrentCourse() {
-        return getCurrentGroup();
     }
 
     public void selectGroup(String groupId) {
@@ -241,10 +230,6 @@ public class StudentsViewController implements Initializable {
         if (g != null) {
             setGroup(g);
         }
-    }
-
-    public void selectCourse(String courseId) {
-        selectGroup(courseId);
     }
 
     public void loadStudents(String groupId) {
@@ -464,14 +449,6 @@ public class StudentsViewController implements Initializable {
                 log.error("Échec de l'exportation Excel", ex);
                 notificationService.showError("Erreur d'exportation", "Erreur lors de l'exportation : " + ex.getMessage());
             }
-        }
-    }
-
-    private void showInlineNotification(String message, boolean isError) {
-        if (isError) {
-            notificationService.showError("Erreur", message);
-        } else {
-            notificationService.showSuccess("Succès", message);
         }
     }
 

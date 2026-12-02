@@ -21,37 +21,37 @@ L'application prend en charge tout le cycle de vie :
 
 | Composant | Technologie | Version | Rôle |
 |---|---|---|---|
-| **Langage** | Java (OpenJDK) | 25 | Virtual threads activés, Records, Pattern matching, Sealed classes |
-| **Framework Backend** | Spring Boot | 4.1.0 | Injection de dépendances, Spring Data JPA, transactions |
-| **Framework UI** | JavaFX + AtlantaFX | 25.0.4 / 2.0.1 | Interface graphique native (thème AtlantaFX Primer / Cupertino) |
+| **Langage** | Java (OpenJDK) | 27 | Virtual threads, `ScopedValue`, Flexible Constructor Bodies, Records, Pattern matching, Compact Object Headers |
+| **Conteneur applicatif** | `AppContext` (Java pur) | — | Assemblage manuel sans réflexion (démarrage ~100 ms), zéro Spring Boot |
+| **Framework UI** | JavaFX + AtlantaFX | 27.0.1.1 / 2.0.1 | Interface graphique native (thème AtlantaFX Primer / Cupertino) |
 | **Icônes** | Ikonli (Feather) | 12.3.1 | Pack d'icônes vectorielles pour les boutons et indicateurs |
-| **Base de données** | H2 Database | 2.4.240 | Mode fichier autonome (`evaldb.mv.db`) avec Flyway/JPA |
-| **Vision par ordinateur** | OpenCV (OpenPnP) | 4.9.0-0 | Détection de contours, redressement de perspective, homographie |
-| **Inférence IA** | ONNX Runtime | 1.18.0 | Modèle CNN léger (`eval_model.onnx`) pour classifier les cases à cocher |
-| **Génération PDF** | Apache PDFBox | 3.0.4 | Génération vectorielle des épreuves et rapports d'évaluation |
-| **Tableurs** | Apache POI | 5.2.5 | Import / Export des étudiants et questions depuis/vers Excel (.xlsx) |
+| **Base de données** | H2 Database (JDBC pur) | 2.4.240 | Mode fichier autonome (`evaldb.mv.db`), `DatabaseManager` + `SchemaInitializer` |
+| **Vision par ordinateur** | OpenCV (OpenPnP) | 4.9.0-0 | Chargement paresseux (`OpenCvConfig.ensureLoaded()`), redressement, homographie |
+| **Inférence IA** | ONNX Runtime | 1.20.0 | Chargement paresseux (`eval_model.onnx`) pour classifier les cases à cocher |
+| **Génération PDF** | Apache PDFBox | 3.0.5 | Génération vectorielle des épreuves et rapports d'évaluation |
+| **Tableurs** | Apache POI | 5.4.0 | Import / Export des étudiants et questions depuis/vers Excel (.xlsx) |
 
 ---
 
 ## 3. Commandes courantes
 
-> **Important** : Le projet nécessite un JDK 25. Définir `JAVA_HOME=/usr/lib/jvm/java-25-openjdk` avant d'exécuter les commandes Maven si le JDK système par défaut est différent.
+> **Important** : Le projet nécessite un JDK 27. Définir `JAVA_HOME` vers votre JDK 27 avant d'exécuter les commandes Maven si le JDK système par défaut est différent.
 
 ```bash
 # Compilation du code source
-JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./mvnw compile
+./mvnw compile
 
-# Exécution de la suite complète de tests (23 tests)
-JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./mvnw test
+# Exécution de la suite complète de tests
+./mvnw test
 
 # Exécution ciblée d'un test
-JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./mvnw test -Dtest=GradeServiceTest
+./mvnw test -Dtest=GradeServiceTest
 
 # Lancement de l'application en mode développement
-JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./mvnw spring-boot:run
+./mvnw javafx:run
 
 # Construction du package JAR exécutable autonome
-JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./mvnw clean package -DskipTests
+./mvnw clean package -DskipTests
 
 # Génération des paquets natifs (jpackage AppImage/Debian/Windows/macOS)
 ./package-native.sh
@@ -64,13 +64,18 @@ JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./mvnw clean package -DskipTests
 L'arborescence des sources est située dans `src/main/java/tk/tahri/eval/desktop/` :
 
 ```
-├── config/                  Configuration globale, version, chemins système, OpenCV
+├── config/                  Configuration globale, conteneur DI, version, chemins système, OpenCV
+│   ├── AppContext.java      Conteneur d'assemblage manuel (repositories, services, contrôleurs)
 │   ├── AppPaths.java        Résolution des dossiers OS (~/.local/share/evalstudio ou %APPDATA%)
-│   ├── AppPreferences.java   Stockage des préférences utilisateur (Java Preferences API)
-│   ├── AppVersion.java      Résolution dynamique de version (v0.1.8)
-│   └── OpenCvConfig.java    Chargement de la bibliothèque native OpenCV
-├── model/                   Entités JPA (Evaluation, Question, QuestionOption, Student, StudentGroup...)
-├── repository/              Interfaces Spring Data JPA (5 repositories)
+│   ├── AppPreferences.java  Stockage des préférences utilisateur (properties + ReentrantReadWriteLock)
+│   ├── AppVersion.java      Résolution dynamique de version (v0.2.0)
+│   └── OpenCvConfig.java    Chargement paresseux et thread-safe d'OpenCV (ReentrantLock)
+├── db/                      Couche persistance H2 JDBC pur
+│   ├── DatabaseManager.java Pool H2 (DataSource/AutoCloseable) et transactions via ScopedValue<Connection>
+│   ├── SchemaInitializer.java DDL CREATE TABLE IF NOT EXISTS rétrocompatible
+│   └── jdbc/                Implémentations JDBC des 5 repositories
+├── model/                   Modèles métier Java purs (Evaluation, Question, Answer, Group, Enrollment...)
+├── repository/              Interfaces des repositories métier (Group, Enrollment, Evaluation)
 ├── service/                 Services métier applicatifs
 │   ├── BackupService.java   Export streaming et restauration atomique (.evalbackup)
 │   ├── EvaluationService.java Gestion et clonage d'évaluations et questions
@@ -118,10 +123,15 @@ Ressources (`src/main/resources/`) :
    - `pom.xml` (`<version>X.Y.Z</version>`)
    - `AppVersion.java` (`DEFAULT_FALLBACK_VERSION = "X.Y.Z"`)
    - `AppVersionTest.java` (`assertEquals("vX.Y.Z", version)`)
-   - `BackupService.java` (`@Value("${app.version:X.Y.Z}")`)
    - `settings-view.fxml` (`<Label fx:id="lblHeaderBadge" text="vX.Y.Z" ...>`)
    - `package-native.sh` et `package-native.ps1`
    - `.github/workflows/release.yml`
 
-5. **Tests automatisés** :
-   - Veiller à ce que l'ensemble des 23 tests JUnit passent avant tout commit (`./mvnw test`).
+5. **Concurrence, conventions Java 27 & propreté du code** :
+   - Privilégier `ScopedValue` (plutôt que `ThreadLocal`) pour la propagation de contexte immuable (`DatabaseManager.txConnection`).
+   - Utiliser `Thread.ofVirtual()` pour les tâches d'arrière-plan orientées I/O (sauvegarde/restauration, préchauffage vision) et `ReentrantLock` / `ReentrantReadWriteLock` autour des accès fichiers ou natifs (OpenCV, ONNX) afin d'éviter le pinning des Virtual Threads.
+   - Conserver la terminologie unifiée `Group` (ne pas réintroduire d'alias hérités `Course`).
+
+6. **Packaging multi-OS & tests automatisés** :
+   - Le packaging natif (`jpackage` JDK 27 + `maven-shade-plugin`) cible Linux (`.deb`, `.rpm`, `app-image`, `.jar`), Windows (`.msi`, `.zip`) et macOS ARM64 / Intel (`.dmg`, `.tar.gz`) via `package-native.sh`, `package-native.ps1` et `.github/workflows/release.yml`.
+   - Veiller à ce que l'ensemble des 29 tests JUnit passent avant tout commit (`./mvnw test`).

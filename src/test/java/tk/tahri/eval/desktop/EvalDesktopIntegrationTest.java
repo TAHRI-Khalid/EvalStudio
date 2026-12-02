@@ -1,19 +1,22 @@
 package tk.tahri.eval.desktop;
 
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
+import tk.tahri.eval.desktop.config.AppContext;
 import tk.tahri.eval.desktop.document.repositories.BlueprintPaperAssessmentRepository;
+import tk.tahri.eval.desktop.document.services.DocumentProcessingService;
 import tk.tahri.eval.desktop.document.services.DocumentService;
+import tk.tahri.eval.desktop.document.services.GradeService;
+import tk.tahri.eval.desktop.exception.InvalidEvaluationStateException;
 import tk.tahri.eval.desktop.model.*;
-import tk.tahri.eval.desktop.repository.GroupRepository;
 import tk.tahri.eval.desktop.repository.EnrollmentRepository;
 import tk.tahri.eval.desktop.repository.EvaluationRepository;
-import tk.tahri.eval.desktop.exception.InvalidEvaluationStateException;
-import tk.tahri.eval.desktop.service.GroupService;
+import tk.tahri.eval.desktop.repository.GroupRepository;
 import tk.tahri.eval.desktop.service.EvaluationService;
+import tk.tahri.eval.desktop.service.GroupService;
+import tk.tahri.eval.desktop.service.ImageStorageService;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -23,52 +26,51 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(classes = EvalDesktopApplication.class)
-@ActiveProfiles("test")
 public class EvalDesktopIntegrationTest {
 
-    @Autowired
-    private GroupRepository groupRepository;
+    private static AppContext appContext;
+    private static GroupRepository groupRepository;
+    private static GroupService groupService;
+    private static EnrollmentRepository enrollmentRepository;
+    private static EvaluationService evaluationService;
+    private static EvaluationRepository evaluationRepository;
+    private static BlueprintPaperAssessmentRepository blueprintPaperAssessmentRepository;
+    private static DocumentService documentService;
+    private static DocumentProcessingService documentProcessingService;
+    private static GradeService gradeService;
+    private static ImageStorageService imageStorageService;
 
-    @Autowired
-    private GroupService groupService;
+    @BeforeAll
+    static void setUpContext() {
+        appContext = AppContext.createForTests("evaltest_" + UUID.randomUUID());
+        groupRepository = appContext.groupRepository();
+        groupService = appContext.groupService();
+        enrollmentRepository = appContext.enrollmentRepository();
+        evaluationService = appContext.evaluationService();
+        evaluationRepository = appContext.evaluationRepository();
+        blueprintPaperAssessmentRepository = appContext.blueprintPaperAssessmentRepository();
+        documentService = appContext.documentService();
+        documentProcessingService = appContext.documentProcessingService();
+        gradeService = appContext.gradeService();
+        imageStorageService = appContext.imageStorageService();
+    }
 
-    @Autowired
-    private EnrollmentRepository enrollmentRepository;
-
-    @Autowired
-    private EvaluationService evaluationService;
-
-    @Autowired
-    private EvaluationRepository evaluationRepository;
-
-    @Autowired
-    private BlueprintPaperAssessmentRepository blueprintPaperAssessmentRepository;
-
-    @Autowired
-    private DocumentService documentService;
-
-    @Autowired
-    private tk.tahri.eval.desktop.document.services.DocumentProcessingService documentProcessingService;
-
-    @Autowired
-    private tk.tahri.eval.desktop.document.services.GradeService gradeService;
-
-    @Autowired
-    private tk.tahri.eval.desktop.service.ImageStorageService imageStorageService;
-
-    @Autowired
-    private org.springframework.context.ApplicationContext applicationContext;
+    @AfterAll
+    static void tearDownContext() {
+        if (appContext != null) {
+            appContext.close();
+        }
+    }
 
     @Test
-    @DisplayName("Vérifie la résolution unique des contrôleurs UI dans le contexte Spring")
+    @DisplayName("Vérifie la résolution unique des contrôleurs UI dans AppContext")
     void testControllerBeansUniqueness() {
         assertDoesNotThrow(() -> {
-            var groupsCtrl = applicationContext.getBean(tk.tahri.eval.desktop.ui.controllers.GroupsViewController.class);
+            var groupsCtrl = appContext.getBean(tk.tahri.eval.desktop.ui.controllers.GroupsViewController.class);
             assertNotNull(groupsCtrl);
-            var workspaceCtrl = applicationContext.getBean(tk.tahri.eval.desktop.ui.controllers.GroupWorkspaceViewController.class);
+            var workspaceCtrl = appContext.getBean(tk.tahri.eval.desktop.ui.controllers.GroupWorkspaceViewController.class);
             assertNotNull(workspaceCtrl);
-        }, "Les contrôleurs GroupsViewController et GroupWorkspaceViewController doivent être uniques dans le contexte Spring");
+        }, "Les contrôleurs GroupsViewController et GroupWorkspaceViewController doivent être uniques dans AppContext");
     }
 
     @Test

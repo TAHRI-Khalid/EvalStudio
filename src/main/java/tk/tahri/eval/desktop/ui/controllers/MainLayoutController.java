@@ -27,8 +27,7 @@ import org.kordamp.ikonli.feather.Feather;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationContext;
-import org.springframework.stereotype.Component;
+import tk.tahri.eval.desktop.config.AppContext;
 import tk.tahri.eval.desktop.model.Group;
 import tk.tahri.eval.desktop.model.Evaluation;
 import tk.tahri.eval.desktop.service.GroupService;
@@ -40,7 +39,6 @@ import java.net.URL;
 import java.util.List;
 import java.util.ResourceBundle;
 
-@Component
 public class MainLayoutController implements Initializable, NotificationService.ToastPresenter {
 
     private static final Logger log = LoggerFactory.getLogger(MainLayoutController.class);
@@ -70,7 +68,7 @@ public class MainLayoutController implements Initializable, NotificationService.
     private final java.util.Deque<Runnable> navigationHistory = new java.util.ArrayDeque<>();
     private boolean isNavigatingBack = false;
 
-    private final ApplicationContext applicationContext;
+    private final AppContext applicationContext;
     private final GroupService groupService;
     private final NotificationService notificationService;
 
@@ -79,7 +77,7 @@ public class MainLayoutController implements Initializable, NotificationService.
     private Node workspaceNode;
     private GroupWorkspaceViewController workspaceController;
 
-    public MainLayoutController(ApplicationContext applicationContext,
+    public MainLayoutController(AppContext applicationContext,
                                 GroupService groupService,
                                 NotificationService notificationService) {
         this.applicationContext = applicationContext;
@@ -205,10 +203,6 @@ public class MainLayoutController implements Initializable, NotificationService.
         }
     }
 
-    public void setActiveCourse(Group course, boolean navigateToWorkspace) {
-        setActiveGroup(course, navigateToWorkspace);
-    }
-
     public void setActiveEvaluation(Evaluation evaluation) {
         this.activeEvaluation = evaluation;
         if (evaluation != null) {
@@ -246,10 +240,6 @@ public class MainLayoutController implements Initializable, NotificationService.
         if (lblEvaluationSubtitle != null) {
             lblEvaluationSubtitle.setText("");
         }
-    }
-
-    public Evaluation getActiveEvaluation() {
-        return activeEvaluation;
     }
 
     private void updateGroupSubtitle() {
@@ -306,10 +296,6 @@ public class MainLayoutController implements Initializable, NotificationService.
         return activeGroup;
     }
 
-    public Group getActiveCourse() {
-        return getActiveGroup();
-    }
-
     private Group resolveGroup(String groupId) {
         if (groupId != null && !groupId.isBlank()) {
             try {
@@ -335,11 +321,6 @@ public class MainLayoutController implements Initializable, NotificationService.
         clearActiveEvaluation();
         setBannerVisible(false);
         loadView("/views/groups-view.fxml");
-    }
-
-    @FXML
-    public void showCoursesView() {
-        showGroupsView();
     }
 
     private GroupWorkspaceViewController getOrCreateWorkspace() {
@@ -385,10 +366,6 @@ public class MainLayoutController implements Initializable, NotificationService.
         showWorkspace(group, 0);
     }
 
-    public void showStudentsForCourse(String courseId) {
-        showStudentsForGroup(courseId);
-    }
-
     @FXML
     public void showEvaluationsView() {
         showEvaluationsForGroup(activeGroup != null ? activeGroup.getId() : null);
@@ -399,10 +376,6 @@ public class MainLayoutController implements Initializable, NotificationService.
         setActiveGroup(group, false);
         clearActiveEvaluation();
         showWorkspace(group, 1);
-    }
-
-    public void showEvaluationsForCourse(String courseId) {
-        showEvaluationsForGroup(courseId);
     }
 
     @FXML
@@ -420,10 +393,6 @@ public class MainLayoutController implements Initializable, NotificationService.
             c.selectGroupAndEvaluation(group, evaluationId);
             setContentNode(workspaceNode);
         }
-    }
-
-    public void syncTopNavForTab(int tabIndex) {
-        // Le header affiche la bannière du groupe actif au lieu des boutons de navigation
     }
 
     @FXML

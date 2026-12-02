@@ -10,7 +10,7 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$PROJECT_DIR"
 
 PACKAGE_TYPE="${1:-app-image}"
-APP_VERSION="${2:-0.1.8}"
+APP_VERSION="${2:-0.2.0}"
 
 # Nettoyage de la version pour jpackage (ex: "v1.0.0" -> "1.0.0", "1.0.0-SNAPSHOT" -> "1.0.0")
 APP_VERSION="${APP_VERSION#v}"
@@ -45,15 +45,15 @@ if command -v jpackage &>/dev/null; then
     JPACKAGE_CMD="jpackage"
 elif [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/jpackage" ]; then
     JPACKAGE_CMD="$JAVA_HOME/bin/jpackage"
-elif [ -x "/usr/lib/jvm/java-25-openjdk/bin/jpackage" ]; then
-    JPACKAGE_CMD="/usr/lib/jvm/java-25-openjdk/bin/jpackage"
+elif [ -x "/usr/lib/jvm/java-27-openjdk/bin/jpackage" ]; then
+    JPACKAGE_CMD="/usr/lib/jvm/java-27-openjdk/bin/jpackage"
 elif [ -x "/usr/lib/jvm/java-openjdk/bin/jpackage" ]; then
     JPACKAGE_CMD="/usr/lib/jvm/java-openjdk/bin/jpackage"
 fi
 
 if [ -z "$JPACKAGE_CMD" ]; then
     echo "ERREUR : 'jpackage' n'a pas été trouvé."
-    echo "Assurez-vous qu'un JDK 25+ est installé et que JAVA_HOME est configuré."
+    echo "Assurez-vous qu'un JDK 27+ est installé et que JAVA_HOME est configuré."
     exit 1
 fi
 
@@ -114,7 +114,7 @@ echo "=== [4/4] Création du binaire natif ($PACKAGE_TYPE) avec jpackage ==="
     --description "Studio d evaluation et correction d epreuves (Desktop)" \
     --input "$INPUT_DIR" \
     --main-jar "eval_desktop.jar" \
-    --main-class "org.springframework.boot.loader.launch.JarLauncher" \
+    --main-class "tk.tahri.eval.desktop.Launcher" \
     --dest "$DIST_DIR" \
     --type "$PACKAGE_TYPE" \
     "${ICON_OPT[@]}" \

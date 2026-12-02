@@ -10,15 +10,13 @@ import org.kordamp.ikonli.feather.Feather;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationContext;
-import org.springframework.stereotype.Component;
+import tk.tahri.eval.desktop.config.AppContext;
 import tk.tahri.eval.desktop.model.Group;
 import tk.tahri.eval.desktop.model.Evaluation;
 
 import java.net.URL;
 import java.util.ResourceBundle;
 
-@Component
 public class GroupWorkspaceViewController implements Initializable {
 
     private static final Logger log = LoggerFactory.getLogger(GroupWorkspaceViewController.class);
@@ -28,7 +26,7 @@ public class GroupWorkspaceViewController implements Initializable {
     @FXML private Tab tabEvaluations;
     @FXML private Tab tabCorrection;
 
-    private final ApplicationContext applicationContext;
+    private final AppContext applicationContext;
     private final MainLayoutController mainLayoutController;
 
     private StudentsViewController studentsController;
@@ -36,8 +34,8 @@ public class GroupWorkspaceViewController implements Initializable {
     private CorrectionViewController correctionController;
     private Group currentGroup;
 
-    public GroupWorkspaceViewController(ApplicationContext applicationContext,
-                                        @org.springframework.context.annotation.Lazy MainLayoutController mainLayoutController) {
+    public GroupWorkspaceViewController(AppContext applicationContext,
+                                        MainLayoutController mainLayoutController) {
         this.applicationContext = applicationContext;
         this.mainLayoutController = mainLayoutController;
     }
@@ -117,10 +115,6 @@ public class GroupWorkspaceViewController implements Initializable {
         return currentGroup;
     }
 
-    // Compatibility methods
-    public void setCourse(Group course) { setGroup(course); }
-    public Group getCurrentCourse() { return getCurrentGroup(); }
-
     public void selectTab(int tabIndex) {
         if (tabIndex >= 0 && tabIndex < workspaceTabPane.getTabs().size()) {
             workspaceTabPane.getSelectionModel().select(tabIndex);
@@ -130,13 +124,6 @@ public class GroupWorkspaceViewController implements Initializable {
                 }
             }
         }
-    }
-
-    public int getCurrentTabIndex() {
-        if (workspaceTabPane != null && workspaceTabPane.getSelectionModel() != null) {
-            return workspaceTabPane.getSelectionModel().getSelectedIndex();
-        }
-        return 0;
     }
 
     public void selectGroupAndTab(Group group, int tabIndex) {
@@ -156,7 +143,4 @@ public class GroupWorkspaceViewController implements Initializable {
             correctionController.selectGroupAndEvaluation(group != null ? group.getId() : null, evalId);
         }
     }
-
-    public void selectCourseAndTab(Group course, int tabIndex) { selectGroupAndTab(course, tabIndex); }
-    public void selectCourseAndEvaluation(Group course, String evalId) { selectGroupAndEvaluation(course, evalId); }
 }

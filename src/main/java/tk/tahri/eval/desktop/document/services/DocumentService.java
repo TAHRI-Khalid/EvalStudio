@@ -8,9 +8,7 @@ import org.apache.pdfbox.pdmodel.font.PDType0Font;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import tk.tahri.eval.desktop.config.AppPaths;
 import tk.tahri.eval.desktop.document.SharedAssessmentData;
 import tk.tahri.eval.desktop.document.dto.StudentDetails;
 import tk.tahri.eval.desktop.document.dto.TaskProgress;
@@ -42,7 +40,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-@Service
 public class DocumentService {
 
     private static final Logger log = LoggerFactory.getLogger(DocumentService.class);
@@ -52,9 +49,7 @@ public class DocumentService {
     private final GroupRepository groupRepository;
     private final BlueprintPaperAssessmentRepository blueprintPaperAssessmentRepository;
     private final GradeService gradeService;
-
-    @Value("${eval.document.upload-dir:upload}")
-    private String uploadDirPath;
+    private final String uploadDirPath;
 
     public DocumentService(EvaluationRepository evaluationRepository,
                            EnrollmentRepository enrollmentRepository,
@@ -66,6 +61,7 @@ public class DocumentService {
         this.groupRepository = groupRepository;
         this.blueprintPaperAssessmentRepository = blueprintPaperAssessmentRepository;
         this.gradeService = gradeService;
+        this.uploadDirPath = AppPaths.getUploadDir().toString();
     }
 
     public Path evaluationDir(String evaluationId) {
@@ -97,12 +93,10 @@ public class DocumentService {
         return new EvaluationData(evaluation, group);
     }
 
-    @Transactional
     public File generateEvaluation(String groupId, String evaluationId) throws Exception {
         return generateEvaluation(groupId, evaluationId, (Consumer<TaskProgress>) null);
     }
 
-    @Transactional
     public File generateEvaluation(String groupId, String evaluationId, Consumer<TaskProgress> progressConsumer) throws Exception {
         TaskProgressTracker tracker = progressConsumer != null ? new TaskProgressTracker(progressConsumer) : null;
         return generateEvaluation(groupId, evaluationId, tracker);

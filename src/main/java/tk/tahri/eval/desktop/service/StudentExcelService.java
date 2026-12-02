@@ -2,9 +2,6 @@ package tk.tahri.eval.desktop.service;
 
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Service;
 import tk.tahri.eval.desktop.model.Enrollment;
 import tk.tahri.eval.desktop.model.GroupRole;
 
@@ -12,10 +9,7 @@ import java.io.*;
 import java.util.ArrayList;
 import java.util.List;
 
-@Service
 public class StudentExcelService {
-
-    private static final Logger log = LoggerFactory.getLogger(StudentExcelService.class);
 
     public record ImportedStudent(String matriculation, String lastName, String firstName, String email) {
     }

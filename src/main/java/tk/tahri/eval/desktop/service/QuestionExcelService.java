@@ -6,9 +6,9 @@ import tk.tahri.eval.desktop.model.Answer;
 import tk.tahri.eval.desktop.model.Question;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -17,6 +17,8 @@ public class QuestionExcelService {
 
     public static final int MIN_ANSWERS = 2;
     public static final int MAX_ANSWERS = 7;
+
+    private static final Pattern ANSWER_LETTER_PATTERN = Pattern.compile("[A-Ga-g]");
 
     private static final String[] HEADERS = {
             "Question",
@@ -42,10 +44,10 @@ public class QuestionExcelService {
         List<Question> questions = new ArrayList<>();
 
         try (Workbook workbook = WorkbookFactory.create(inputStream)) {
-            Sheet sheet = workbook.getSheetAt(0);
-            if (sheet == null) {
+            if (workbook.getNumberOfSheets() == 0) {
                 throw new IllegalArgumentException("Le classeur Excel ne contient aucune feuille.");
             }
+            Sheet sheet = workbook.getSheetAt(0);
 
             DataFormatter formatter = new DataFormatter();
             int lastRowNum = sheet.getLastRowNum();
@@ -176,9 +178,9 @@ public class QuestionExcelService {
                 Row row = sheet.createRow(rowIdx++);
 
                 // Colonne 0: Question
-                row.createCell(0).setCellValue(q.content() != null ? q.content() : "");
+                row.createCell(0).setCellValue(Objects.requireNonNullElse(q.content(), ""));
 
-                List<Answer> answers = q.answers() != null ? q.answers() : Collections.emptyList();
+                List<Answer> answers = Objects.requireNonNullElse(q.answers(), List.of());
                 List<String> correctLetterList = new ArrayList<>();
 
                 // Colonnes 2 à 8 : Options A à G
@@ -189,7 +191,7 @@ public class QuestionExcelService {
                     if (a.correct()) {
                         correctLetterList.add(String.valueOf(letter));
                     }
-                    row.createCell(2 + i).setCellValue(a.content() != null ? a.content() : "");
+                    row.createCell(2 + i).setCellValue(Objects.requireNonNullElse(a.content(), ""));
                 }
 
                 // Colonne 1: Bonnes Réponses (ex: "A" ou "A, C")
@@ -207,7 +209,7 @@ public class QuestionExcelService {
                 }
             }
 
-            try (FileOutputStream fos = new FileOutputStream(targetFile)) {
+            try (var fos = Files.newOutputStream(targetFile.toPath())) {
                 workbook.write(fos);
             }
         }
@@ -220,8 +222,7 @@ public class QuestionExcelService {
         Set<Character> letters = new LinkedHashSet<>();
         if (input == null) return letters;
 
-        Pattern pattern = Pattern.compile("[A-Ga-g]");
-        Matcher matcher = pattern.matcher(input);
+        Matcher matcher = ANSWER_LETTER_PATTERN.matcher(input);
         while (matcher.find()) {
             letters.add(Character.toUpperCase(matcher.group().charAt(0)));
         }

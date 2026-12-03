@@ -7,6 +7,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Locale;
 import java.util.Properties;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
@@ -15,9 +17,9 @@ public class AppPreferences {
     private static final Logger log = LoggerFactory.getLogger(AppPreferences.class);
     private static final String PREF_FILE = "preferences.properties";
 
-    public static final String KEY_EVAL_VIEW_MODE = "view.evaluations.mode";
-    public static final String KEY_CORRECTION_VIEW_MODE = "view.correction.mode";
-    public static final String KEY_EXPORT_DIR = "export.directory";
+    private static final String KEY_EVAL_VIEW_MODE = "view.evaluations.mode";
+    private static final String KEY_CORRECTION_VIEW_MODE = "view.correction.mode";
+    private static final String KEY_EXPORT_DIR = "export.directory";
 
     public enum ViewMode {
         LIST, GRID
@@ -52,15 +54,17 @@ public class AppPreferences {
             if (prefPath.getParent() != null) {
                 Files.createDirectories(prefPath.getParent());
             }
-            try (OutputStream out = Files.newOutputStream(prefPath)) {
+            Path tmpPath = prefPath.resolveSibling(PREF_FILE + ".tmp");
+            try (OutputStream out = Files.newOutputStream(tmpPath)) {
                 properties.store(out, "EvalStudio User Preferences");
             }
+            Files.move(tmpPath, prefPath, StandardCopyOption.REPLACE_EXISTING);
         } catch (Exception e) {
             log.error("Erreur lors de la sauvegarde des préférences utilisateur dans {} : {}", prefPath, e.getMessage());
         }
     }
 
-    public String get(String key, String defaultValue) {
+    private String get(String key, String defaultValue) {
         lock.readLock().lock();
         try {
             return properties.getProperty(key, defaultValue);
@@ -69,7 +73,7 @@ public class AppPreferences {
         }
     }
 
-    public void set(String key, String value) {
+    private void set(String key, String value) {
         lock.writeLock().lock();
         try {
             if (value == null) {
@@ -83,16 +87,19 @@ public class AppPreferences {
         }
     }
 
-    public ViewMode getViewMode(String key, ViewMode defaultMode) {
+    private ViewMode getViewMode(String key, ViewMode defaultMode) {
         String val = get(key, defaultMode != null ? defaultMode.name() : ViewMode.LIST.name());
+        if (val == null) {
+            return defaultMode;
+        }
         try {
-            return ViewMode.valueOf(val.toUpperCase());
-        } catch (Exception e) {
+            return ViewMode.valueOf(val.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException _) {
             return defaultMode;
         }
     }
 
-    public void setViewMode(String key, ViewMode mode) {
+    private void setViewMode(String key, ViewMode mode) {
         set(key, mode != null ? mode.name() : ViewMode.LIST.name());
     }
 

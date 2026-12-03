@@ -5,18 +5,25 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import tk.tahri.eval.desktop.model.Enrollment;
 import tk.tahri.eval.desktop.model.GroupRole;
 
-import java.io.*;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 public class StudentExcelService {
 
-    public record ImportedStudent(String matriculation, String lastName, String firstName, String email) {
+    public record ImportedStudent(String matriculation, String lastName, String firstName) {
     }
 
     public List<ImportedStudent> parseStudentsFromExcel(InputStream inputStream) throws IOException {
         List<ImportedStudent> students = new ArrayList<>();
         try (Workbook workbook = WorkbookFactory.create(inputStream)) {
+            if (workbook.getNumberOfSheets() == 0) {
+                return students;
+            }
             Sheet sheet = workbook.getSheetAt(0);
             DataFormatter formatter = new DataFormatter();
 
@@ -28,17 +35,16 @@ public class StudentExcelService {
                 String matricule = formatter.formatCellValue(row.getCell(0)).trim();
                 String nom = formatter.formatCellValue(row.getCell(1)).trim();
                 String prenom = formatter.formatCellValue(row.getCell(2)).trim();
-                String email = row.getCell(3) != null ? formatter.formatCellValue(row.getCell(3)).trim() : "";
 
                 if (!matricule.isEmpty() && (!nom.isEmpty() || !prenom.isEmpty())) {
-                    students.add(new ImportedStudent(matricule, nom, prenom, email));
+                    students.add(new ImportedStudent(matricule, nom, prenom));
                 }
             }
         }
         return students;
     }
 
-    public void exportStudentsToExcel(List<Enrollment> students, String courseTitle, File targetFile) throws IOException {
+    public void exportStudentsToExcel(List<Enrollment> students, File targetFile) throws IOException {
         try (Workbook workbook = new XSSFWorkbook()) {
             Sheet sheet = workbook.createSheet("Étudiants");
 
@@ -64,17 +70,17 @@ public class StudentExcelService {
             int rowIdx = 1;
             for (Enrollment s : students) {
                 Row row = sheet.createRow(rowIdx++);
-                row.createCell(0).setCellValue(s.getMatriculation() != null ? s.getMatriculation() : "");
-                row.createCell(1).setCellValue(s.getLastName() != null ? s.getLastName() : "");
-                row.createCell(2).setCellValue(s.getFirstName() != null ? s.getFirstName() : "");
-                row.createCell(3).setCellValue(s.getRole() != null ? s.getRole().name() : GroupRole.STUDENT.name());
+                row.createCell(0).setCellValue(Objects.requireNonNullElse(s.getMatriculation(), ""));
+                row.createCell(1).setCellValue(Objects.requireNonNullElse(s.getLastName(), ""));
+                row.createCell(2).setCellValue(Objects.requireNonNullElse(s.getFirstName(), ""));
+                row.createCell(3).setCellValue(Objects.requireNonNullElse(s.getRole(), GroupRole.STUDENT).name());
             }
 
             for (int i = 0; i < headers.length; i++) {
                 sheet.autoSizeColumn(i);
             }
 
-            try (FileOutputStream fos = new FileOutputStream(targetFile)) {
+            try (var fos = Files.newOutputStream(targetFile.toPath())) {
                 workbook.write(fos);
             }
         }

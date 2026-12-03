@@ -46,15 +46,10 @@ public class GroupsViewController implements Initializable {
     };
     public static final String DEFAULT_THEME = "#216cd3";
 
-    @FXML private TextField searchField;
     @FXML private Label lblGroupCount;
     @FXML private Button btnNewGroup;
     @FXML private FlowPane groupsFlowPane;
     @FXML private VBox emptyStateBox;
-
-    // FXML compatibility aliases
-    @FXML private Button btnNewCourse;
-    @FXML private FlowPane coursesFlowPane;
 
     private final GroupService groupService;
     private final NotificationService notificationService;
@@ -75,17 +70,8 @@ public class GroupsViewController implements Initializable {
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
-        Button newBtn = btnNewGroup != null ? btnNewGroup : btnNewCourse;
-        if (newBtn != null) newBtn.setGraphic(new FontIcon(Feather.PLUS));
-
-        if (searchField != null) {
-            searchField.textProperty().addListener((obs, oldVal, newVal) -> renderCards());
-        }
+        if (btnNewGroup != null) btnNewGroup.setGraphic(new FontIcon(Feather.PLUS));
         loadGroups();
-    }
-
-    private FlowPane getTargetFlowPane() {
-        return groupsFlowPane != null ? groupsFlowPane : coursesFlowPane;
     }
 
     public void loadGroups() {
@@ -98,19 +84,10 @@ public class GroupsViewController implements Initializable {
     }
 
     private void renderCards() {
-        FlowPane targetPane = getTargetFlowPane();
-        if (targetPane == null) return;
-        targetPane.getChildren().clear();
+        if (groupsFlowPane == null) return;
+        groupsFlowPane.getChildren().clear();
 
-        String query = (searchField != null && searchField.getText() != null) ? searchField.getText().trim().toLowerCase() : "";
-        List<Group> filtered = allGroups.stream()
-                .filter(g -> {
-                    if (query.isEmpty()) return true;
-                    return (g.getName() != null && g.getName().toLowerCase().contains(query)) ||
-                           (g.getSection() != null && g.getSection().toLowerCase().contains(query)) ||
-                           (g.getEtablissement() != null && g.getEtablissement().toLowerCase().contains(query));
-                })
-                .toList();
+        List<Group> filtered = allGroups;
 
         if (filtered.isEmpty()) {
             if (emptyStateBox != null) {
@@ -129,7 +106,7 @@ public class GroupsViewController implements Initializable {
                         ? group.getTheme()
                         : THEME_COLORS[Math.abs((group.getName() != null ? group.getName().hashCode() : colorIndex)) % THEME_COLORS.length];
                 colorIndex++;
-                targetPane.getChildren().add(createGroupCard(group, color));
+                groupsFlowPane.getChildren().add(createGroupCard(group, color));
             }
         }
     }

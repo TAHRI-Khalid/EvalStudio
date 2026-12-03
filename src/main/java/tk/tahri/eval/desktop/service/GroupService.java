@@ -9,8 +9,8 @@ import tk.tahri.eval.desktop.repository.GroupRepository;
 import tk.tahri.eval.desktop.repository.EnrollmentRepository;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.time.Instant;
 import java.util.List;
 
@@ -22,14 +22,6 @@ public class GroupService {
     private final StudentExcelService studentExcelService;
     private final EvaluationService evaluationService;
     private final DatabaseManager databaseManager;
-
-    public GroupService(GroupRepository groupRepository,
-                        EnrollmentRepository enrollmentRepository,
-                        ImageStorageService imageStorageService,
-                        StudentExcelService studentExcelService,
-                        EvaluationService evaluationService) {
-        this(groupRepository, enrollmentRepository, imageStorageService, studentExcelService, evaluationService, null);
-    }
 
     public GroupService(GroupRepository groupRepository,
                         EnrollmentRepository enrollmentRepository,
@@ -101,9 +93,9 @@ public class GroupService {
     }
 
     public void exportStudentsToExcel(String groupId, File targetFile) throws IOException {
-        Group group = getGroup(groupId);
+        getGroup(groupId);
         List<Enrollment> students = getStudents(groupId);
-        studentExcelService.exportStudentsToExcel(students, group.getName(), targetFile);
+        studentExcelService.exportStudentsToExcel(students, targetFile);
     }
 
     public void removeStudent(String enrollmentId) {
@@ -111,24 +103,27 @@ public class GroupService {
     }
 
     public int importStudentsFromExcel(String groupId, File excelFile) throws IOException {
-        try (var fis = new FileInputStream(excelFile)) {
+        try (var fis = Files.newInputStream(excelFile.toPath())) {
             var importedList = studentExcelService.parseStudentsFromExcel(fis);
-            int count = 0;
-            for (var imp : importedList) {
-                if (imp.matriculation() == null || imp.matriculation().isBlank()) continue;
-                var existing = enrollmentRepository.findByGroupIdAndMatriculation(groupId, imp.matriculation());
-                if (existing.isPresent()) {
-                    var s = existing.get();
-                    s.setFirstName(imp.firstName());
-                    s.setLastName(imp.lastName());
-                    s.setEnable(true);
-                    enrollmentRepository.save(s);
-                } else {
-                    addStudent(groupId, imp.matriculation(), imp.firstName(), imp.lastName());
+            java.util.function.Supplier<Integer> importAction = () -> {
+                int count = 0;
+                for (var imp : importedList) {
+                    if (imp.matriculation() == null || imp.matriculation().isBlank()) continue;
+                    var existing = enrollmentRepository.findByGroupIdAndMatriculation(groupId, imp.matriculation());
+                    if (existing.isPresent()) {
+                        var s = existing.get();
+                        s.setFirstName(imp.firstName());
+                        s.setLastName(imp.lastName());
+                        s.setEnable(true);
+                        enrollmentRepository.save(s);
+                    } else {
+                        addStudent(groupId, imp.matriculation(), imp.firstName(), imp.lastName());
+                    }
+                    count++;
                 }
-                count++;
-            }
-            return count;
+                return count;
+            };
+            return databaseManager != null ? databaseManager.inTransaction(importAction) : importAction.get();
         }
     }
 }

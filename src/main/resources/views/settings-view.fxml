@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 <?import org.kordamp.ikonli.javafx.FontIcon?>
@@ -47,13 +46,8 @@
 
                 <VBox spacing="10">
                     <VBox spacing="4">
-                        <Label text="Vue par défaut : Conception des examens" styleClass="settings-field-label"/>
+                        <Label text="Vue par défaut : Évaluations" styleClass="settings-field-label"/>
                         <ComboBox fx:id="comboEvalViewMode" maxWidth="Infinity"/>
-                    </VBox>
-
-                    <VBox spacing="4">
-                        <Label text="Vue par défaut : Correction &amp; Résultats" styleClass="settings-field-label"/>
-                        <ComboBox fx:id="comboCorrectionViewMode" maxWidth="Infinity"/>
                     </VBox>
 
                     <VBox spacing="4">
@@ -133,11 +127,11 @@
                         <ColumnConstraints hgrow="ALWAYS"/>
                     </columnConstraints>
 
-                    <Label text="OpenCV :" styleClass="settings-field-label" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                    <Label text="Moteur Vision :" styleClass="settings-field-label" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
                     <HBox spacing="8" alignment="CENTER_LEFT" GridPane.rowIndex="0" GridPane.columnIndex="1">
-                        <Label fx:id="lblOpenCvBadge" text="✓ Actif" styleClass="tag-badge"
+                        <Label fx:id="lblVisionBadge" text="✓ Actif" styleClass="tag-badge"
                                style="-fx-background-color: #e6f4ea; -fx-text-fill: #137333;"/>
-                        <Label fx:id="lblOpenCvVersion" styleClass="settings-field-value"/>
+                        <Label fx:id="lblVisionVersion" styleClass="settings-field-value"/>
                     </HBox>
 
                     <Label text="Modèle ONNX :" styleClass="settings-field-label" GridPane.rowIndex="1" GridPane.columnIndex="0"/>

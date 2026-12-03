@@ -31,8 +31,4 @@ public class UncorrectedPage {
     public void setGroupId(String groupId) { this.groupId = groupId; }
     public String getEvaluationId() { return evaluationId; }
     public void setEvaluationId(String evaluationId) { this.evaluationId = evaluationId; }
-
-    public String key() {
-        return evaluationId + "/" + filename;
-    }
 }

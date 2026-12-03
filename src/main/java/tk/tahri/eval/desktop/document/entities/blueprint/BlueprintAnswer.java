@@ -22,9 +22,7 @@ public class BlueprintAnswer {
     }
 
     public BlueprintAnswer(Answer answer, float x, float y) {
-        this.id = answer.id();
-        this.content = answer.content();
-        this.correct = answer.correct();
+        this(answer);
         this.x = x;
         this.y = y;
     }

@@ -12,21 +12,23 @@ public record TaskProgress(
         int warningCount
 ) {
     public int percentage() {
-        return (int) Math.min(100, Math.max(0, Math.round(progressRatio * 100.0)));
+        return Math.clamp(Math.round(progressRatio * 100.0), 0, 100);
     }
 
     public String formattedElapsed() {
-        long seconds = (elapsedMillis / 1000) % 60;
-        long minutes = (elapsedMillis / (1000 * 60));
-        return String.format("%02d:%02d", minutes, seconds);
+        return formatMillis(elapsedMillis);
     }
 
     public String formattedEta() {
         if (estimatedRemainingMillis == null || estimatedRemainingMillis <= 0) {
             return "--:--";
         }
-        long seconds = (estimatedRemainingMillis / 1000) % 60;
-        long minutes = (estimatedRemainingMillis / (1000 * 60));
+        return formatMillis(estimatedRemainingMillis);
+    }
+
+    private static String formatMillis(long millis) {
+        long seconds = (millis / 1000) % 60;
+        long minutes = millis / 60_000;
         return String.format("%02d:%02d", minutes, seconds);
     }
 }

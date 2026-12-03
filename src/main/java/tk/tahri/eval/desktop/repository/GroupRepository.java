@@ -8,7 +8,6 @@ import java.util.Optional;
 public interface GroupRepository {
     Group save(Group group);
     Optional<Group> findById(String id);
-    List<Group> findAll();
     List<Group> findAllByOrderByCreatedAtDesc();
     void deleteById(String id);
     long count();

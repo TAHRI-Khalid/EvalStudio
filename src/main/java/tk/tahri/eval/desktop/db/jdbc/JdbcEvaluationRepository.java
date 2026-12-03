@@ -19,6 +19,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -66,7 +67,7 @@ public class JdbcEvaluationRepository implements EvaluationRepository {
 
         String questionsJson;
         try {
-            List<Question> qs = eval.getQuestions() != null ? eval.getQuestions() : List.of();
+            List<Question> qs = Objects.requireNonNullElse(eval.getQuestions(), List.of());
             questionsJson = objectMapper.writeValueAsString(qs);
         } catch (Exception e) {
             throw new DatabaseException("Impossible de sérialiser les questions en JSON", e);
@@ -77,11 +78,7 @@ public class JdbcEvaluationRepository implements EvaluationRepository {
                 ps.setString(1, eval.getId());
                 ps.setBoolean(2, eval.isAnswersShuffle());
                 ps.setInt(3, eval.getColumnCount());
-                if (eval.getCreatedAt() != null) {
-                    ps.setObject(4, eval.getCreatedAt());
-                } else {
-                    ps.setNull(4, Types.DATE);
-                }
+                ps.setObject(4, eval.getCreatedAt());
                 ps.setDouble(5, eval.getDefaultScoreIfCorrect());
                 ps.setDouble(6, eval.getDefaultScoreIfEmpty());
                 ps.setDouble(7, eval.getDefaultScoreIfIncorrect());
@@ -127,16 +124,6 @@ public class JdbcEvaluationRepository implements EvaluationRepository {
     }
 
     @Override
-    public List<Evaluation> findAll() {
-        return db.withConnection(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement("SELECT " + COLUMNS + " FROM \"EVALUATIONS\"");
-                 ResultSet rs = ps.executeQuery()) {
-                return mapAll(rs);
-            }
-        });
-    }
-
-    @Override
     public void deleteById(String id) {
         if (id == null) {
             return;
@@ -150,18 +137,6 @@ public class JdbcEvaluationRepository implements EvaluationRepository {
     }
 
     @Override
-    public List<Evaluation> findByGroupId(String groupId) {
-        return db.withConnection(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement("SELECT " + COLUMNS + " FROM \"EVALUATIONS\" WHERE \"GROUP_ID\" = ?")) {
-                ps.setString(1, groupId);
-                try (ResultSet rs = ps.executeQuery()) {
-                    return mapAll(rs);
-                }
-            }
-        });
-    }
-
-    @Override
     public List<Evaluation> findByGroupIdOrderByCreatedAtDesc(String groupId) {
         return db.withConnection(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(
@@ -170,16 +145,6 @@ public class JdbcEvaluationRepository implements EvaluationRepository {
                 try (ResultSet rs = ps.executeQuery()) {
                     return mapAll(rs);
                 }
-            }
-        });
-    }
-
-    @Override
-    public void deleteByGroupId(String groupId) {
-        db.withConnectionVoid(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement("DELETE FROM \"EVALUATIONS\" WHERE \"GROUP_ID\" = ?")) {
-                ps.setString(1, groupId);
-                ps.executeUpdate();
             }
         });
     }

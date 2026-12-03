@@ -14,18 +14,24 @@ import tk.tahri.eval.desktop.model.Evaluation;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Objects;
 
 public class CorrectionReport extends Document {
+
+    private static final String[] TABLE_HEADERS = {"ID", "Nom", "Prénom", "Note", "Observation"};
 
     private final Evaluation evaluation;
     private final Group group;
     private final List<StudentDetails> studentDetailsList;
 
     public CorrectionReport(Evaluation evaluation, Group group, List<StudentDetails> studentDetailsList, PDDocument document, PDFont font) {
-        super(document, font);
+        Objects.requireNonNull(evaluation, "L'évaluation ne peut pas être nulle");
+        Objects.requireNonNull(group, "Le groupe ne peut pas être nul");
+        Objects.requireNonNull(studentDetailsList, "La liste des étudiants ne peut pas être nulle");
         this.evaluation = evaluation;
         this.group = group;
         this.studentDetailsList = studentDetailsList;
+        super(document, font);
     }
 
     private float drawFirstPageHeader(PDPageContentStream canvas) {
@@ -66,11 +72,12 @@ public class CorrectionReport extends Document {
             headerHeight += informationHeight;
 
             var groupPlace = new Place(Setting.margin, yOffset - headerHeight, headerContentWidth / 2);
-            drawParagraph(canvas, "Groupe : " + (group.name() != null ? group.name() : ""), groupPlace, TextAlign.CENTER, Setting.fontSize);
+            float hGroup = drawParagraph(canvas, "Groupe : " + Objects.requireNonNullElse(group.name(), ""), groupPlace, TextAlign.CENTER, Setting.fontSize);
 
             var durationPlace = new Place(Setting.margin + headerContentWidth / 2, yOffset - headerHeight, headerContentWidth / 2);
             int durationMin = evaluation.duration() != null ? (int) evaluation.duration().toMinutes() : 60;
-            headerHeight += drawParagraph(canvas, "Durée : " + durationToString(durationMin), durationPlace, TextAlign.CENTER, Setting.fontSize);
+            float hDuration = drawParagraph(canvas, "Durée : " + durationToString(durationMin), durationPlace, TextAlign.CENTER, Setting.fontSize);
+            headerHeight += Math.max(hGroup, hDuration);
 
             var titlePlace = new Place(Setting.margin, yOffset - headerHeight, headerContentWidth);
             headerHeight += drawParagraph(canvas, "PV de Notes", titlePlace, TextAlign.CENTER, 16);
@@ -81,66 +88,60 @@ public class CorrectionReport extends Document {
         }
     }
 
-    public void process() throws Exception {
+    public void process() throws IOException {
         var canvas = addPageToTheDocument(false, false);
-        float yOffset = pdRectangle.getHeight() - Setting.margin;
-        final float width = pdRectangle.getWidth() - 2 * Setting.margin;
-        yOffset -= drawFirstPageHeader(canvas) + 16;
+        try {
+            float yOffset = pdRectangle.getHeight() - Setting.margin;
+            final float width = pdRectangle.getWidth() - 2 * Setting.margin;
+            yOffset -= drawFirstPageHeader(canvas) + 16;
 
-        drawTableHeader(canvas, yOffset, width);
-        yOffset -= 20;
+            drawTableHeader(canvas, yOffset, width);
+            yOffset -= 20;
 
-        for (var student : studentDetailsList) {
-            if (yOffset - 20 < Setting.margin) {
-                canvas.close();
-                canvas = addPageToTheDocument(false, false);
-                yOffset = pdRectangle.getHeight() - Setting.margin;
-                drawTableHeader(canvas, yOffset, width);
+            for (var student : studentDetailsList) {
+                if (yOffset - 20 < Setting.margin) {
+                    canvas.close();
+                    canvas = addPageToTheDocument(false, false);
+                    yOffset = pdRectangle.getHeight() - Setting.margin;
+                    drawTableHeader(canvas, yOffset, width);
+                    yOffset -= 20;
+                }
+                drawTableRow(canvas, yOffset, width, student);
                 yOffset -= 20;
             }
-            drawTableRow(canvas, yOffset, width, student);
-            yOffset -= 20;
+        } finally {
+            canvas.close();
         }
-        canvas.close();
     }
 
     private void drawTableHeader(PDPageContentStream canvas, float yOffset, float width) throws IOException {
-        drawRectangle(canvas, Setting.margin, yOffset, width / 5, 20);
-        drawParagraph(canvas, "ID", new Place(Setting.margin, yOffset, width / 5), TextAlign.CENTER, Setting.fontSize);
-
-        drawRectangle(canvas, Setting.margin + width / 5, yOffset, width / 5, 20);
-        drawParagraph(canvas, "Nom", new Place(Setting.margin + width / 5, yOffset, width / 5), TextAlign.CENTER, Setting.fontSize);
-
-        drawRectangle(canvas, Setting.margin + (width * 2) / 5, yOffset, width / 5, 20);
-        drawParagraph(canvas, "Prénom", new Place(Setting.margin + (width * 2) / 5, yOffset, width / 5), TextAlign.CENTER, Setting.fontSize);
-
-        drawRectangle(canvas, Setting.margin + (width * 3) / 5, yOffset, width / 5, 20);
-        drawParagraph(canvas, "Note", new Place(Setting.margin + (width * 3) / 5, yOffset, width / 5), TextAlign.CENTER, Setting.fontSize);
-
-        drawRectangle(canvas, Setting.margin + (width * 4) / 5, yOffset, width / 5, 20);
-        drawParagraph(canvas, "Observation", new Place(Setting.margin + (width * 4) / 5, yOffset, width / 5), TextAlign.CENTER, Setting.fontSize);
+        float colWidth = width / TABLE_HEADERS.length;
+        for (int i = 0; i < TABLE_HEADERS.length; i++) {
+            float x = Setting.margin + i * colWidth;
+            drawRectangle(canvas, x, yOffset, colWidth, 20);
+            drawParagraph(canvas, TABLE_HEADERS[i], new Place(x, yOffset, colWidth), TextAlign.CENTER, Setting.fontSize);
+        }
     }
 
     private void drawTableRow(PDPageContentStream canvas, float yOffset, float width, StudentDetails student) throws IOException {
-        final int space = 5;
+        final float space = 5f;
+        float colWidth = width / TABLE_HEADERS.length;
 
-        String matricule = student.matriculation() != null ? student.matriculation() : "";
-        String nom = student.lastName() != null ? student.lastName() : "";
-        String prenom = student.firstName() != null ? student.firstName() : "";
+        String[] values = {
+                Objects.requireNonNullElse(student.matriculation(), ""),
+                Objects.requireNonNullElse(student.lastName(), ""),
+                Objects.requireNonNullElse(student.firstName(), ""),
+                String.format("%.2f", student.score()),
+                ""
+        };
+        TextAlign[] aligns = {TextAlign.LEFT, TextAlign.LEFT, TextAlign.LEFT, TextAlign.CENTER, TextAlign.CENTER};
 
-        drawRectangle(canvas, Setting.margin, yOffset, width / 5, 20);
-        drawParagraph(canvas, matricule, new Place(space + Setting.margin, yOffset, width / 5), TextAlign.LEFT, Setting.fontSize);
-
-        drawRectangle(canvas, Setting.margin + width / 5, yOffset, width / 5, 20);
-        drawParagraph(canvas, nom, new Place(space + Setting.margin + width / 5, yOffset, width / 5), TextAlign.LEFT, Setting.fontSize);
-
-        drawRectangle(canvas, Setting.margin + (width * 2) / 5, yOffset, width / 5, 20);
-        drawParagraph(canvas, prenom, new Place(space + Setting.margin + (width * 2) / 5, yOffset, width / 5), TextAlign.LEFT, Setting.fontSize);
-
-        drawRectangle(canvas, Setting.margin + (width * 3) / 5, yOffset, width / 5, 20);
-        drawParagraph(canvas, String.format("%.2f", student.score()), new Place(Setting.margin + (width * 3) / 5, yOffset, width / 5), TextAlign.CENTER, Setting.fontSize);
-
-        drawRectangle(canvas, Setting.margin + (width * 4) / 5, yOffset, width / 5, 20);
-        drawParagraph(canvas, "", new Place(Setting.margin + (width * 4) / 5, yOffset, width / 5), TextAlign.CENTER, Setting.fontSize);
+        for (int i = 0; i < values.length; i++) {
+            float x = Setting.margin + i * colWidth;
+            drawRectangle(canvas, x, yOffset, colWidth, 20);
+            float textX = aligns[i] == TextAlign.LEFT ? x + space : x;
+            float textWidth = aligns[i] == TextAlign.LEFT ? colWidth - 2 * space : colWidth;
+            drawParagraph(canvas, values[i], new Place(textX, yOffset, textWidth), aligns[i], Setting.fontSize);
+        }
     }
 }

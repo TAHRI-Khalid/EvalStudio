@@ -24,11 +24,4 @@ public class BlueprintPage {
     public void markAsCorrected() {
         this.corrected = true;
     }
-
-    public void initialisation() {
-        this.corrected = false;
-        for (var blueprintQuestion : blueprintQuestions) {
-            blueprintQuestion.initialisation();
-        }
-    }
 }

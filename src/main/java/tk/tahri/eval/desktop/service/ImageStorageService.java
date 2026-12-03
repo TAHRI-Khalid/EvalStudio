@@ -2,13 +2,13 @@ package tk.tahri.eval.desktop.service;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tk.tahri.eval.desktop.config.AppPaths;
 
 import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
@@ -30,8 +30,8 @@ public class ImageStorageService {
             this.subXm = subXm;
         }
 
-        public Path dirSm() { return tk.tahri.eval.desktop.config.AppPaths.getUploadDir().resolve(subSm); }
-        public Path dirXm() { return tk.tahri.eval.desktop.config.AppPaths.getUploadDir().resolve(subXm); }
+        public Path dirSm() { return AppPaths.getUploadDir().resolve(subSm); }
+        public Path dirXm() { return AppPaths.getUploadDir().resolve(subXm); }
     }
 
     public ImageStorageService() {
@@ -51,36 +51,10 @@ public class ImageStorageService {
         }
         try {
             BufferedImage image = ImageIO.read(file);
-            if (image == null) {
-                // Décodage alternatif via OpenCV pour les formats comme WebP non supportés par défaut par ImageIO
-                try {
-                    org.opencv.core.Mat mat = org.opencv.imgcodecs.Imgcodecs.imread(file.getAbsolutePath());
-                    if (mat != null && !mat.empty()) {
-                        org.opencv.core.MatOfByte mob = new org.opencv.core.MatOfByte();
-                        org.opencv.imgcodecs.Imgcodecs.imencode(".png", mat, mob);
-                        image = ImageIO.read(new java.io.ByteArrayInputStream(mob.toArray()));
-                        mat.release();
-                    }
-                } catch (Throwable t) {
-                    log.warn("Échec du décodage alternatif OpenCV pour {}: {}", file.getName(), t.getMessage());
-                }
-            }
             if (image == null) return null;
             return saveProcessedImage(image, folder);
         } catch (IOException e) {
             log.error("Failed to store image from file: {}", file.getAbsolutePath(), e);
-            return null;
-        }
-    }
-
-    public String storeImage(InputStream in, ImageFolder folder) {
-        if (in == null) return null;
-        try {
-            BufferedImage image = ImageIO.read(in);
-            if (image == null) return null;
-            return saveProcessedImage(image, folder);
-        } catch (IOException e) {
-            log.error("Failed to store image from stream", e);
             return null;
         }
     }
@@ -111,10 +85,13 @@ public class ImageStorageService {
         BufferedImage cropped = src.getSubimage(x, y, min, min);
         BufferedImage resized = new BufferedImage(targetSize, targetSize, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g2 = resized.createGraphics();
-        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-        g2.drawImage(cropped, 0, 0, targetSize, targetSize, null);
-        g2.dispose();
+        try {
+            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g2.drawImage(cropped, 0, 0, targetSize, targetSize, null);
+        } finally {
+            g2.dispose();
+        }
         return resized;
     }
 
@@ -124,12 +101,9 @@ public class ImageStorageService {
         if (Files.exists(primary)) {
             return primary;
         }
-        // Fallback between GROUP_LOGOS and COURSE_LOGOS
+        // Fallback rétrocompatible GROUP_LOGOS -> COURSE_LOGOS
         if (folder == ImageFolder.GROUP_LOGOS) {
             Path fallback = (small ? ImageFolder.COURSE_LOGOS.dirXm() : ImageFolder.COURSE_LOGOS.dirSm()).resolve(filename);
-            if (Files.exists(fallback)) return fallback;
-        } else if (folder == ImageFolder.COURSE_LOGOS) {
-            Path fallback = (small ? ImageFolder.GROUP_LOGOS.dirXm() : ImageFolder.GROUP_LOGOS.dirSm()).resolve(filename);
             if (Files.exists(fallback)) return fallback;
         }
         return primary;

@@ -7,7 +7,6 @@ import tk.tahri.eval.desktop.repository.GroupRepository;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -45,11 +44,7 @@ public class JdbcGroupRepository implements GroupRepository {
         db.withConnectionVoid(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(MERGE_SQL)) {
                 ps.setString(1, group.getId());
-                if (group.getCreatedAt() != null) {
-                    ps.setObject(2, OffsetDateTime.ofInstant(group.getCreatedAt(), ZoneOffset.UTC));
-                } else {
-                    ps.setNull(2, Types.TIMESTAMP_WITH_TIMEZONE);
-                }
+                ps.setObject(2, OffsetDateTime.ofInstant(group.getCreatedAt(), ZoneOffset.UTC));
                 ps.setString(3, group.getEtablissement());
                 ps.setString(4, group.getLogoUrl());
                 ps.setString(5, group.getName());
@@ -73,16 +68,6 @@ public class JdbcGroupRepository implements GroupRepository {
                 try (ResultSet rs = ps.executeQuery()) {
                     return rs.next() ? Optional.of(mapRow(rs)) : Optional.empty();
                 }
-            }
-        });
-    }
-
-    @Override
-    public List<Group> findAll() {
-        return db.withConnection(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement("SELECT " + COLUMNS + " FROM \"groups\"");
-                 ResultSet rs = ps.executeQuery()) {
-                return mapAll(rs);
             }
         });
     }

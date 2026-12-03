@@ -9,7 +9,4 @@ public record StudentDetails(
         long correctedQuestions,
         long totalQuestions
 ) {
-    public String fullName() {
-        return (firstName != null ? firstName : "") + " " + (lastName != null ? lastName : "");
-    }
 }

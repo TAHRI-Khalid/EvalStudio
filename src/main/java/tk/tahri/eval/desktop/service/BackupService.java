@@ -12,7 +12,6 @@ import tk.tahri.eval.desktop.service.dto.BackupManifest;
 import javax.sql.DataSource;
 import java.io.BufferedOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -22,6 +21,7 @@ import java.sql.Connection;
 import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
@@ -89,7 +89,9 @@ public class BackupService {
                     ZipEntry entry = entries.nextElement();
                     if (!entry.isDirectory()) {
                         fileCount++;
-                        totalSize += entry.getSize();
+                        if (entry.getSize() > 0) {
+                            totalSize += entry.getSize();
+                        }
                     }
                 }
                 return new BackupManifest(
@@ -184,9 +186,7 @@ public class BackupService {
         // 3. Compression en streaming vers un fichier temporaire
         Path targetPath = targetArchive.toPath().toAbsolutePath();
         Path tmpZipPath = targetPath.resolveSibling(targetPath.getFileName().toString() + ".tmp");
-        if (Files.exists(tmpZipPath)) {
-            Files.delete(tmpZipPath);
-        }
+        Files.deleteIfExists(tmpZipPath);
 
         if (tracker != null) {
             tracker.setStage("Archivage des données et documents", totalFilesToZip + 1, 0.05, 0.90);
@@ -196,7 +196,8 @@ public class BackupService {
         long[] processedBytesHolder = new long[]{0};
         int fileIndex = 0;
 
-        try (ZipOutputStream zos = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tmpZipPath.toFile()), BUFFER_SIZE))) {
+        try (var out = Files.newOutputStream(tmpZipPath);
+             var zos = new ZipOutputStream(new BufferedOutputStream(out, BUFFER_SIZE))) {
             // Compression rapide optimale pour éviter de saturer le CPU sur les gros PDFs/images
             zos.setLevel(Deflater.BEST_SPEED);
 
@@ -237,7 +238,9 @@ public class BackupService {
         } catch (Exception e) {
             try {
                 Files.deleteIfExists(tmpZipPath);
-            } catch (Exception ignored) {}
+            } catch (Exception _) {
+                // Nettoyage best-effort
+            }
             throw e;
         }
 
@@ -266,7 +269,7 @@ public class BackupService {
                              TaskProgressTracker tracker,
                              BooleanSupplier cancellationCheck) throws Exception {
 
-        BackupManifest manifest = validateBackup(archiveFile);
+        validateBackup(archiveFile);
         Path appDir = AppPaths.getAppDir();
         Path dataDir = AppPaths.getDataDir();
         Path uploadDir = AppPaths.getUploadDir();
@@ -375,7 +378,7 @@ public class BackupService {
                     Files.createDirectories(destFile.getParent());
                     currentEntryIndex++;
                     try (InputStream in = zipFile.getInputStream(entry)) {
-                        streamEntryToFile(in, destFile, entry.getName(), extractedBytesHolder, totalUncompressedBytes,
+                        streamEntryToFile(in, destFile, extractedBytesHolder, totalUncompressedBytes,
                                 currentEntryIndex, totalEntries, tracker, cancellationCheck, lastUpdateMsHolder);
                     }
                 }
@@ -428,33 +431,15 @@ public class BackupService {
         entry.setTime(Files.getLastModifiedTime(file).toMillis());
         zos.putNextEntry(entry);
 
-        byte[] buffer = new byte[BUFFER_SIZE];
         try (InputStream in = Files.newInputStream(file)) {
-            int read;
-            while ((read = in.read(buffer)) != -1) {
-                if (cancellationCheck != null && cancellationCheck.getAsBoolean()) {
-                    throw new InterruptedException("Exportation annulée par l'utilisateur.");
-                }
-                zos.write(buffer, 0, read);
-                processedBytesHolder[0] += read;
-
-                long now = System.currentTimeMillis();
-                if (tracker != null && (now - lastUpdateMsHolder[0] >= UI_THROTTLE_MS || processedBytesHolder[0] >= totalBytes)) {
-                    lastUpdateMsHolder[0] = now;
-                    double fraction = (double) processedBytesHolder[0] / Math.max(1, totalBytes);
-                    String fileName = file.getFileName().toString();
-                    String detail = String.format(Locale.FRENCH, "%s (%s / %s)",
-                            fileName, formatSize(processedBytesHolder[0]), formatSize(totalBytes));
-                    tracker.updateProgress(fraction, fileIndex, totalFiles, detail);
-                }
-            }
+            copyStreamWithProgress(in, zos, file.getFileName().toString(), "Exportation annulée par l'utilisateur.",
+                    processedBytesHolder, totalBytes, fileIndex, totalFiles, tracker, cancellationCheck, lastUpdateMsHolder);
         }
         zos.closeEntry();
     }
 
     private void streamEntryToFile(InputStream in,
                                    Path destFile,
-                                   String entryName,
                                    long[] extractedBytesHolder,
                                    long totalBytes,
                                    int entryIndex,
@@ -463,25 +448,39 @@ public class BackupService {
                                    BooleanSupplier cancellationCheck,
                                    long[] lastUpdateMsHolder) throws Exception {
 
-        byte[] buffer = new byte[BUFFER_SIZE];
         try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(destFile), BUFFER_SIZE)) {
-            int read;
-            while ((read = in.read(buffer)) != -1) {
-                if (cancellationCheck != null && cancellationCheck.getAsBoolean()) {
-                    throw new InterruptedException("Restauration annulée par l'utilisateur.");
-                }
-                out.write(buffer, 0, read);
-                extractedBytesHolder[0] += read;
+            copyStreamWithProgress(in, out, destFile.getFileName().toString(), "Restauration annulée par l'utilisateur.",
+                    extractedBytesHolder, totalBytes, entryIndex, totalEntries, tracker, cancellationCheck, lastUpdateMsHolder);
+        }
+    }
 
-                long now = System.currentTimeMillis();
-                if (tracker != null && (now - lastUpdateMsHolder[0] >= UI_THROTTLE_MS || extractedBytesHolder[0] >= totalBytes)) {
-                    lastUpdateMsHolder[0] = now;
-                    double fraction = (double) extractedBytesHolder[0] / Math.max(1, totalBytes);
-                    String fileName = destFile.getFileName().toString();
-                    String detail = String.format(Locale.FRENCH, "%s (%s / %s)",
-                            fileName, formatSize(extractedBytesHolder[0]), formatSize(totalBytes));
-                    tracker.updateProgress(fraction, entryIndex, totalEntries, detail);
-                }
+    private void copyStreamWithProgress(InputStream in,
+                                        OutputStream out,
+                                        String displayFileName,
+                                        String cancelMessage,
+                                        long[] bytesHolder,
+                                        long totalBytes,
+                                        int itemIndex,
+                                        int totalItems,
+                                        TaskProgressTracker tracker,
+                                        BooleanSupplier cancellationCheck,
+                                        long[] lastUpdateMsHolder) throws Exception {
+        byte[] buffer = new byte[BUFFER_SIZE];
+        int read;
+        while ((read = in.read(buffer)) != -1) {
+            if (cancellationCheck != null && cancellationCheck.getAsBoolean()) {
+                throw new InterruptedException(cancelMessage);
+            }
+            out.write(buffer, 0, read);
+            bytesHolder[0] += read;
+
+            long now = System.currentTimeMillis();
+            if (tracker != null && (now - lastUpdateMsHolder[0] >= UI_THROTTLE_MS || bytesHolder[0] >= totalBytes)) {
+                lastUpdateMsHolder[0] = now;
+                double fraction = (double) bytesHolder[0] / Math.max(1, totalBytes);
+                String detail = String.format(Locale.FRENCH, "%s (%s / %s)",
+                        displayFileName, formatSize(bytesHolder[0]), formatSize(totalBytes));
+                tracker.updateProgress(fraction, itemIndex, totalItems, detail);
             }
         }
     }
@@ -508,11 +507,13 @@ public class BackupService {
     private void deleteDirectoryRecursively(Path dir) {
         if (dir == null || !Files.exists(dir)) return;
         try (var stream = Files.walk(dir)) {
-            stream.sorted((a, b) -> b.compareTo(a))
+            stream.sorted(Comparator.reverseOrder())
                     .forEach(p -> {
                         try {
                             Files.deleteIfExists(p);
-                        } catch (Exception ignored) {}
+                        } catch (Exception _) {
+                            // Nettoyage best-effort
+                        }
                     });
         } catch (Exception e) {
             log.warn("Impossible de supprimer complètement le dossier {}", dir, e);

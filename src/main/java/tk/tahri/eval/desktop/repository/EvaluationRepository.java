@@ -11,13 +11,7 @@ public interface EvaluationRepository {
 
     Optional<Evaluation> findById(String id);
 
-    List<Evaluation> findAll();
-
     void deleteById(String id);
 
-    List<Evaluation> findByGroupId(String groupId);
-
     List<Evaluation> findByGroupIdOrderByCreatedAtDesc(String groupId);
-
-    void deleteByGroupId(String groupId);
 }

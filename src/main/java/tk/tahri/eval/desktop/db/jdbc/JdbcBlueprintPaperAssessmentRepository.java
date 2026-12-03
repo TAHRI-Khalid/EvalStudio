@@ -15,6 +15,7 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -63,7 +64,9 @@ public class JdbcBlueprintPaperAssessmentRepository implements BlueprintPaperAss
                     ps.addBatch();
                     result.add(a);
                 }
-                ps.executeBatch();
+                if (!result.isEmpty()) {
+                    ps.executeBatch();
+                }
             }
         }));
         return result;
@@ -78,7 +81,7 @@ public class JdbcBlueprintPaperAssessmentRepository implements BlueprintPaperAss
     private void bindAssessment(PreparedStatement ps, BlueprintPaperAssessment a) throws SQLException {
         ps.setString(1, a.getId());
         try {
-            List<BlueprintPage> pages = a.getBlueprintPages() != null ? a.getBlueprintPages() : List.of();
+            List<BlueprintPage> pages = Objects.requireNonNullElse(a.getBlueprintPages(), List.of());
             ps.setString(2, objectMapper.writeValueAsString(pages));
         } catch (Exception e) {
             throw new DatabaseException("Impossible de sérialiser blueprintPages en JSON", e);
@@ -108,31 +111,6 @@ public class JdbcBlueprintPaperAssessmentRepository implements BlueprintPaperAss
                 try (ResultSet rs = ps.executeQuery()) {
                     return rs.next() ? Optional.of(mapRow(rs)) : Optional.empty();
                 }
-            }
-        });
-    }
-
-    @Override
-    public List<BlueprintPaperAssessment> findAll() {
-        return db.withConnection(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT " + COLUMNS + " FROM \"BLUEPRINT_PAPER_ASSESSMENTS\"");
-                 ResultSet rs = ps.executeQuery()) {
-                return mapAll(rs);
-            }
-        });
-    }
-
-    @Override
-    public void deleteById(String id) {
-        if (id == null) {
-            return;
-        }
-        db.withConnectionVoid(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "DELETE FROM \"BLUEPRINT_PAPER_ASSESSMENTS\" WHERE \"ID\" = ?")) {
-                ps.setString(1, id);
-                ps.executeUpdate();
             }
         });
     }
@@ -183,17 +161,6 @@ public class JdbcBlueprintPaperAssessmentRepository implements BlueprintPaperAss
             try (PreparedStatement ps = conn.prepareStatement(
                     "DELETE FROM \"BLUEPRINT_PAPER_ASSESSMENTS\" WHERE \"EVALUATION_ID\" = ?")) {
                 ps.setString(1, evaluationId);
-                return (long) ps.executeUpdate();
-            }
-        });
-    }
-
-    @Override
-    public long deleteByGroupId(String groupId) {
-        return db.withConnection(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "DELETE FROM \"BLUEPRINT_PAPER_ASSESSMENTS\" WHERE \"GROUP_ID\" = ?")) {
-                ps.setString(1, groupId);
                 return (long) ps.executeUpdate();
             }
         });

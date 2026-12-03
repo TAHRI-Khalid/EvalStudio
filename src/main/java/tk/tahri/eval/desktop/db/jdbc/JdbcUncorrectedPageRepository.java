@@ -71,31 +71,6 @@ public class JdbcUncorrectedPageRepository implements UncorrectedPageRepository 
     }
 
     @Override
-    public List<UncorrectedPage> findAll() {
-        return db.withConnection(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT " + COLUMNS + " FROM \"UNCORRECTED_PAGES\"");
-                 ResultSet rs = ps.executeQuery()) {
-                return mapAll(rs);
-            }
-        });
-    }
-
-    @Override
-    public void deleteById(String id) {
-        if (id == null) {
-            return;
-        }
-        db.withConnectionVoid(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "DELETE FROM \"UNCORRECTED_PAGES\" WHERE \"ID\" = ?")) {
-                ps.setString(1, id);
-                ps.executeUpdate();
-            }
-        });
-    }
-
-    @Override
     public List<UncorrectedPage> findByEvaluationId(String evaluationId) {
         return db.withConnection(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(
@@ -114,17 +89,6 @@ public class JdbcUncorrectedPageRepository implements UncorrectedPageRepository 
             try (PreparedStatement ps = conn.prepareStatement(
                     "DELETE FROM \"UNCORRECTED_PAGES\" WHERE \"EVALUATION_ID\" = ?")) {
                 ps.setString(1, evaluationId);
-                return (long) ps.executeUpdate();
-            }
-        });
-    }
-
-    @Override
-    public long deleteByGroupId(String groupId) {
-        return db.withConnection(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "DELETE FROM \"UNCORRECTED_PAGES\" WHERE \"GROUP_ID\" = ?")) {
-                ps.setString(1, groupId);
                 return (long) ps.executeUpdate();
             }
         });

@@ -14,11 +14,7 @@ public interface EnrollmentRepository {
 
     Optional<Enrollment> findById(String id);
 
-    List<Enrollment> findAll();
-
     void deleteById(String id);
-
-    List<Enrollment> findByGroupId(String groupId);
 
     List<Enrollment> findByGroupIdAndRole(String groupId, GroupRole role);
 

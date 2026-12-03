@@ -3,11 +3,12 @@ package tk.tahri.eval.desktop.config;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.File;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Locale;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Gestionnaire centralisé des répertoires applicatifs d'EvalStudio.
@@ -18,53 +19,64 @@ import java.nio.file.StandardCopyOption;
 public final class AppPaths {
 
     private static final Logger log = LoggerFactory.getLogger(AppPaths.class);
+    private static final ReentrantLock LOCK = new ReentrantLock();
     private static volatile Path appDir;
 
     private AppPaths() {}
 
-    public static synchronized Path init() {
-        String customDir = System.getProperty("app.dir");
-        if (customDir != null && !customDir.isBlank()) {
-            Path customPath = Path.of(customDir).toAbsolutePath().normalize();
-            if (appDir != null && appDir.equals(customPath)) {
-                return appDir;
-            }
-            appDir = customPath;
-        } else if (appDir != null) {
-            return appDir;
-        } else if (new File("pom.xml").exists()) {
-            // Mode développement : exécuté depuis la racine du dépôt source
-            appDir = Path.of(".").toAbsolutePath().normalize();
-        } else {
-            // Mode application installée (MSI, DMG, DEB, RPM) : dossier utilisateur OS
-            appDir = resolveDefaultAppDataDir();
-        }
-
-        System.setProperty("app.dir", appDir.toString());
-        log.info("Répertoire des données applicatives : {}", appDir);
-
+    public static Path init() {
+        LOCK.lock();
         try {
-            Files.createDirectories(getDataDir());
-            Files.createDirectories(getUploadDir());
-            Files.createDirectories(getModelDir());
+            String customDir = System.getProperty("app.dir");
+            if (customDir != null && !customDir.isBlank()) {
+                Path customPath = Path.of(customDir).toAbsolutePath().normalize();
+                if (appDir != null && appDir.equals(customPath)) {
+                    return appDir;
+                }
+                appDir = customPath;
+            } else if (appDir != null) {
+                return appDir;
+            } else if (Files.exists(Path.of("pom.xml"))) {
+                // Mode développement : exécuté depuis la racine du dépôt source
+                appDir = Path.of(".").toAbsolutePath().normalize();
+            } else {
+                // Mode application installée (MSI, DMG, DEB, RPM) : dossier utilisateur OS
+                appDir = resolveDefaultAppDataDir();
+            }
 
-            ensureModelExtracted();
-        } catch (Exception e) {
-            log.error("Erreur lors de l'initialisation des répertoires applicatifs", e);
+            System.setProperty("app.dir", appDir.toString());
+            log.info("Répertoire des données applicatives : {}", appDir);
+
+            try {
+                Files.createDirectories(getDataDir());
+                Files.createDirectories(getUploadDir());
+                Files.createDirectories(getModelDir());
+
+                ensureModelExtracted();
+            } catch (Exception e) {
+                log.error("Erreur lors de l'initialisation des répertoires applicatifs", e);
+            }
+
+            return appDir;
+        } finally {
+            LOCK.unlock();
         }
-
-        return appDir;
     }
 
     /**
      * Réinitialise le chemin mis en cache (destiné aux tests automatisés).
      */
-    public static synchronized void resetForTests() {
-        appDir = null;
+    public static void resetForTests() {
+        LOCK.lock();
+        try {
+            appDir = null;
+        } finally {
+            LOCK.unlock();
+        }
     }
 
     private static Path resolveDefaultAppDataDir() {
-        String os = System.getProperty("os.name", "").toLowerCase();
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         String userHome = System.getProperty("user.home", ".");
 
         if (os.contains("win")) {
@@ -86,13 +98,19 @@ public final class AppPaths {
 
     private static void ensureModelExtracted() {
         Path targetModel = getModelDir().resolve("eval_model.onnx");
-        if (Files.exists(targetModel) && targetModel.toFile().length() > 0) {
-            return;
+        try {
+            if (Files.exists(targetModel) && Files.size(targetModel) > 0) {
+                return;
+            }
+        } catch (Exception _) {
+            // Re-extract below if size check fails
         }
 
         try (InputStream in = AppPaths.class.getResourceAsStream("/model/eval_model.onnx")) {
             if (in != null) {
-                Files.copy(in, targetModel, StandardCopyOption.REPLACE_EXISTING);
+                Path tmpModel = targetModel.resolveSibling("eval_model.onnx.tmp");
+                Files.copy(in, tmpModel, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(tmpModel, targetModel, StandardCopyOption.REPLACE_EXISTING);
                 log.info("Modèle ONNX extrait avec succès vers : {}", targetModel);
             } else {
                 log.warn("Modèle ONNX introuvable dans les ressources /model/eval_model.onnx");
@@ -117,7 +135,7 @@ public final class AppPaths {
         return getAppDir().resolve("upload");
     }
 
-    public static Path getModelDir() {
+    private static Path getModelDir() {
         return getAppDir().resolve("model");
     }
 

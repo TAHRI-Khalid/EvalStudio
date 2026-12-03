@@ -7,11 +7,14 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
+import javafx.scene.image.Image;
 import javafx.stage.Stage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tk.tahri.eval.desktop.config.AppContext;
 import tk.tahri.eval.desktop.config.AppPaths;
+
+import java.util.Objects;
 
 public class EvalDesktopApplication extends Application {
 
@@ -39,12 +42,13 @@ public class EvalDesktopApplication extends Application {
             Parent root = loader.load();
 
             Scene scene = new Scene(root, 1240, 800);
-            try {
-                var iconStream = getClass().getResourceAsStream("/icons/app-icon.png");
+            try (var iconStream = getClass().getResourceAsStream("/icons/app-icon.png")) {
                 if (iconStream != null) {
-                    primaryStage.getIcons().add(new javafx.scene.image.Image(iconStream));
+                    primaryStage.getIcons().add(new Image(iconStream));
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception _) {
+                // Icône optionnelle
+            }
 
             primaryStage.setTitle("EVAL - Studio d'Évaluation & Correction Automatique (Desktop)");
             primaryStage.setMinWidth(1050);
@@ -55,7 +59,7 @@ public class EvalDesktopApplication extends Application {
             long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000;
             log.info("EvalStudio démarré en {} ms", elapsedMs);
 
-            // Précharge OpenCV et le modèle ONNX en arrière-plan après l'affichage de la fenêtre
+            // Précharge le modèle ONNX en arrière-plan après l'affichage de la fenêtre
             appContext.prewarmVisionAsync();
         } catch (Exception ex) {
             handleStartupFailure(ex);
@@ -67,7 +71,9 @@ public class EvalDesktopApplication extends Application {
         Alert alert = new Alert(Alert.AlertType.ERROR);
         alert.setTitle("Erreur de démarrage");
         alert.setHeaderText("Impossible de démarrer l'application");
-        String message = (ex != null && ex.getMessage() != null) ? ex.getMessage() : "Une erreur inconnue est survenue au démarrage.";
+        String message = ex != null
+                ? Objects.requireNonNullElse(ex.getMessage(), "Une erreur inconnue est survenue au démarrage.")
+                : "Une erreur inconnue est survenue au démarrage.";
         alert.setContentText(message);
         alert.showAndWait();
         Platform.exit();
@@ -78,7 +84,6 @@ public class EvalDesktopApplication extends Application {
         if (appContext != null) {
             appContext.close();
         }
-        Platform.exit();
     }
 
     public static void main(String[] args) {

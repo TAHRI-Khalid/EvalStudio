@@ -10,6 +10,6 @@ public record AssessmentStudent(
         String matriculation
 ) {
     public String fullName() {
-        return (firstName != null ? firstName : "") + " " + (lastName != null ? lastName : "");
+        return ((firstName != null ? firstName : "") + " " + (lastName != null ? lastName : "")).trim();
     }
 }

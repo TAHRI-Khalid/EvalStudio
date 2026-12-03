@@ -761,6 +761,38 @@
     -fx-padding: 0;
 }
 
+/* Sections de l'onglet Évaluations (Conception / Imprimés) */
+.eval-section-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: 700;
+    -fx-text-fill: -color-fg-default;
+}
+
+.eval-section-subtitle {
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+}
+
+.eval-section-separator {
+    -fx-padding: 6 0 6 0;
+}
+
+.eval-section-separator .line {
+    -fx-border-color: -color-border-default;
+    -fx-border-width: 1 0 0 0;
+}
+
+.eval-section-empty {
+    -fx-background-color: -color-bg-default;
+    -fx-border-color: -color-border-muted;
+    -fx-border-style: dashed;
+    -fx-border-width: 1px;
+    -fx-border-radius: 10px;
+    -fx-background-radius: 10px;
+    -fx-padding: 16 20 16 20;
+    -fx-alignment: CENTER_LEFT;
+}
+
 /* Page Paramètres (Settings) */
 .settings-scroll {
     -fx-background-color: -color-bg-subtle;

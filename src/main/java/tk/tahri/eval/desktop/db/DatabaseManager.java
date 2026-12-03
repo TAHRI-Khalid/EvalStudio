@@ -14,6 +14,7 @@ import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
 import java.sql.Statement;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 /**
  * Gestionnaire JDBC léger pour la base de données locale H2.
@@ -38,11 +39,6 @@ public class DatabaseManager implements DataSource, AutoCloseable {
         void accept(T t) throws SQLException;
     }
 
-    @FunctionalInterface
-    public interface TransactionWork<R> {
-        R execute();
-    }
-
     public static DatabaseManager forDefaultFileDatabase() {
         String dbPath = AppPaths.getDataDir().resolve("evaldb").toAbsolutePath().normalize().toString();
         String url = "jdbc:h2:file:" + dbPath + ";DB_CLOSE_DELAY=-1;AUTO_SERVER=TRUE";
@@ -57,7 +53,12 @@ public class DatabaseManager implements DataSource, AutoCloseable {
     public DatabaseManager(String jdbcUrl, String user, String password) {
         this.pool = JdbcConnectionPool.create(jdbcUrl, user, password);
         this.pool.setMaxConnections(16);
-        SchemaInitializer.initialize(this);
+        try {
+            SchemaInitializer.initialize(this);
+        } catch (Throwable ex) {
+            this.pool.dispose();
+            throw ex;
+        }
         log.info("Base de données H2 initialisée ({})", jdbcUrl);
     }
 
@@ -91,17 +92,17 @@ public class DatabaseManager implements DataSource, AutoCloseable {
     /**
      * Exécute un bloc dans une transaction JDBC (supporte les appels imbriqués via ScopedValue).
      */
-    public <R> R inTransaction(TransactionWork<R> work) {
+    public <R> R inTransaction(Supplier<R> work) {
         if (txConnection.isBound()) {
             // Déjà dans une transaction englobante
-            return work.execute();
+            return work.get();
         }
 
         try (Connection conn = pool.getConnection()) {
             boolean previousAutoCommit = conn.getAutoCommit();
             conn.setAutoCommit(false);
             try {
-                R result = ScopedValue.where(txConnection, conn).call(work::execute);
+                R result = ScopedValue.where(txConnection, conn).call(work::get);
                 conn.commit();
                 return result;
             } catch (Throwable ex) {
@@ -110,17 +111,16 @@ public class DatabaseManager implements DataSource, AutoCloseable {
                 } catch (SQLException rollbackEx) {
                     ex.addSuppressed(rollbackEx);
                 }
-                if (ex instanceof RuntimeException re) {
-                    throw re;
+                switch (ex) {
+                    case RuntimeException re -> throw re;
+                    case Error err -> throw err;
+                    default -> throw new DatabaseException("Erreur lors de la transaction : " + ex.getMessage(), ex);
                 }
-                if (ex instanceof Error err) {
-                    throw err;
-                }
-                throw new DatabaseException("Erreur lors de la transaction : " + ex.getMessage(), ex);
             } finally {
                 try {
                     conn.setAutoCommit(previousAutoCommit);
-                } catch (SQLException ignored) {
+                } catch (SQLException _) {
+                    // Connexion en cours de libération
                 }
             }
         } catch (SQLException e) {
@@ -139,14 +139,11 @@ public class DatabaseManager implements DataSource, AutoCloseable {
      * Lit une colonne H2 de type JSON sous forme de chaîne UTF-8 (gère byte[] et String).
      */
     public static String readJsonColumn(ResultSet rs, String columnName) throws SQLException {
-        Object raw = rs.getObject(columnName);
-        if (raw == null) {
-            return null;
-        }
-        if (raw instanceof byte[] bytes) {
-            return new String(bytes, StandardCharsets.UTF_8);
-        }
-        return raw.toString();
+        return switch (rs.getObject(columnName)) {
+            case null -> null;
+            case byte[] bytes -> new String(bytes, StandardCharsets.UTF_8);
+            case Object raw -> raw.toString();
+        };
     }
 
     // --- Implémentation javax.sql.DataSource ---

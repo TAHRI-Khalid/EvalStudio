@@ -8,12 +8,12 @@ import tk.tahri.eval.desktop.repository.EnrollmentRepository;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -58,7 +58,9 @@ public class JdbcEnrollmentRepository implements EnrollmentRepository {
                     ps.addBatch();
                     result.add(e);
                 }
-                ps.executeBatch();
+                if (!result.isEmpty()) {
+                    ps.executeBatch();
+                }
             }
         }));
         return result;
@@ -79,20 +81,12 @@ public class JdbcEnrollmentRepository implements EnrollmentRepository {
     private void bindEnrollment(PreparedStatement ps, Enrollment e) throws SQLException {
         ps.setString(1, e.getId());
         ps.setBoolean(2, e.isEnable());
-        if (e.getEnrolledAt() != null) {
-            ps.setObject(3, OffsetDateTime.ofInstant(e.getEnrolledAt(), ZoneOffset.UTC));
-        } else {
-            ps.setNull(3, Types.TIMESTAMP_WITH_TIMEZONE);
-        }
+        ps.setObject(3, OffsetDateTime.ofInstant(e.getEnrolledAt(), ZoneOffset.UTC));
         ps.setString(4, e.getFirstName());
         ps.setString(5, e.getGroupId());
         ps.setString(6, e.getLastName());
         ps.setString(7, e.getMatriculation());
-        if (e.getRole() != null) {
-            ps.setString(8, e.getRole().name());
-        } else {
-            ps.setNull(8, Types.VARCHAR);
-        }
+        ps.setString(8, e.getRole().name());
         ps.setString(9, e.getUid());
     }
 
@@ -112,16 +106,6 @@ public class JdbcEnrollmentRepository implements EnrollmentRepository {
     }
 
     @Override
-    public List<Enrollment> findAll() {
-        return db.withConnection(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement("SELECT " + COLUMNS + " FROM \"ENROLLMENTS\"");
-                 ResultSet rs = ps.executeQuery()) {
-                return mapAll(rs);
-            }
-        });
-    }
-
-    @Override
     public void deleteById(String id) {
         if (id == null) {
             return;
@@ -135,19 +119,8 @@ public class JdbcEnrollmentRepository implements EnrollmentRepository {
     }
 
     @Override
-    public List<Enrollment> findByGroupId(String groupId) {
-        return db.withConnection(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement("SELECT " + COLUMNS + " FROM \"ENROLLMENTS\" WHERE \"GROUP_ID\" = ?")) {
-                ps.setString(1, groupId);
-                try (ResultSet rs = ps.executeQuery()) {
-                    return mapAll(rs);
-                }
-            }
-        });
-    }
-
-    @Override
     public List<Enrollment> findByGroupIdAndRole(String groupId, GroupRole role) {
+        Objects.requireNonNull(role, "role must not be null");
         return db.withConnection(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(
                     "SELECT " + COLUMNS + " FROM \"ENROLLMENTS\" WHERE \"GROUP_ID\" = ? AND \"ROLE\" = ?")) {
@@ -162,6 +135,7 @@ public class JdbcEnrollmentRepository implements EnrollmentRepository {
 
     @Override
     public List<Enrollment> findByGroupIdAndRoleAndEnableTrueOrderByLastNameAsc(String groupId, GroupRole role) {
+        Objects.requireNonNull(role, "role must not be null");
         return db.withConnection(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(
                     "SELECT " + COLUMNS + " FROM \"ENROLLMENTS\" WHERE \"GROUP_ID\" = ? AND \"ROLE\" = ? AND \"ENABLE\" = TRUE ORDER BY \"LAST_NAME\" ASC")) {

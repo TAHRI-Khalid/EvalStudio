@@ -1,13 +1,15 @@
 package tk.tahri.eval.desktop.ui.controllers;
 
+import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
+import javafx.collections.transformation.SortedList;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.geometry.Pos;
 import javafx.geometry.Side;
 import javafx.scene.control.*;
-import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -18,16 +20,16 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tk.tahri.eval.desktop.config.AppPreferences;
 import tk.tahri.eval.desktop.document.services.DocumentService;
-import tk.tahri.eval.desktop.model.Group;
 import tk.tahri.eval.desktop.model.Evaluation;
 import tk.tahri.eval.desktop.model.EvaluationState;
-import tk.tahri.eval.desktop.service.GroupService;
+import tk.tahri.eval.desktop.model.Group;
 import tk.tahri.eval.desktop.service.EvaluationService;
+import tk.tahri.eval.desktop.service.GroupService;
 import tk.tahri.eval.desktop.ui.NotificationService;
 
+import java.io.File;
 import java.net.URL;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.ResourceBundle;
@@ -35,6 +37,9 @@ import java.util.ResourceBundle;
 public class EvaluationsViewController implements Initializable {
 
     private static final Logger log = LoggerFactory.getLogger(EvaluationsViewController.class);
+    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final double TABLE_HEADER_HEIGHT = 38.0;
+    private static final double TABLE_ROW_HEIGHT = 44.0;
 
     @FXML private Button btnNewEval;
     @FXML private TextField searchField;
@@ -42,17 +47,30 @@ public class EvaluationsViewController implements Initializable {
 
     @FXML private ToggleButton btnViewList;
     @FXML private ToggleButton btnViewGrid;
-    @FXML private ScrollPane evalCardsScroll;
-    @FXML private FlowPane evalCardsFlowPane;
-    @FXML private VBox cardsEmptyStateBox;
 
-    @FXML private TableView<Evaluation> evalTable;
-    @FXML private TableColumn<Evaluation, String> colDesignation;
-    @FXML private TableColumn<Evaluation, String> colType;
-    @FXML private TableColumn<Evaluation, String> colDate;
-    @FXML private TableColumn<Evaluation, String> colState;
-    @FXML private TableColumn<Evaluation, Integer> colQuestions;
-    @FXML private TableColumn<Evaluation, Void> colActions;
+    // Section 1 : En cours de conception
+    @FXML private Label lblConceptionCount;
+    @FXML private HBox conceptionEmptyBox;
+    @FXML private TableView<Evaluation> conceptionTable;
+    @FXML private TableColumn<Evaluation, String> colConceptionDesignation;
+    @FXML private TableColumn<Evaluation, String> colConceptionType;
+    @FXML private TableColumn<Evaluation, String> colConceptionDate;
+    @FXML private TableColumn<Evaluation, String> colConceptionQuestions;
+    @FXML private TableColumn<Evaluation, String> colConceptionState;
+    @FXML private TableColumn<Evaluation, Void> colConceptionActions;
+    @FXML private FlowPane conceptionCardsFlowPane;
+
+    // Section 2 : Examens imprimés & Correction
+    @FXML private Label lblPrintedCount;
+    @FXML private HBox printedEmptyBox;
+    @FXML private TableView<Evaluation> printedTable;
+    @FXML private TableColumn<Evaluation, String> colPrintedDesignation;
+    @FXML private TableColumn<Evaluation, String> colPrintedType;
+    @FXML private TableColumn<Evaluation, String> colPrintedDate;
+    @FXML private TableColumn<Evaluation, String> colPrintedQuestions;
+    @FXML private TableColumn<Evaluation, String> colPrintedState;
+    @FXML private TableColumn<Evaluation, Void> colPrintedActions;
+    @FXML private FlowPane printedCardsFlowPane;
 
     private final GroupService groupService;
     private final EvaluationService evaluationService;
@@ -61,9 +79,11 @@ public class EvaluationsViewController implements Initializable {
     private final AppPreferences appPreferences;
     private final MainLayoutController mainLayoutController;
 
-    private final ObservableList<Evaluation> evalList = FXCollections.observableArrayList();
-    private final List<Evaluation> fullEvalList = new ArrayList<>();
-    private javafx.collections.transformation.FilteredList<Evaluation> filteredEvalList;
+    private final ObservableList<Evaluation> conceptionList = FXCollections.observableArrayList();
+    private final ObservableList<Evaluation> printedList = FXCollections.observableArrayList();
+    private FilteredList<Evaluation> filteredConceptionList;
+    private FilteredList<Evaluation> filteredPrintedList;
+    private AppPreferences.ViewMode currentViewMode = AppPreferences.ViewMode.LIST;
     private Group currentGroup;
 
     public EvaluationsViewController(GroupService groupService,
@@ -82,7 +102,8 @@ public class EvaluationsViewController implements Initializable {
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
-        setupTable();
+        setupConceptionTable();
+        setupPrintedTable();
         setupIcons();
         setupListeners();
         setupViewToggle();
@@ -99,15 +120,15 @@ public class EvaluationsViewController implements Initializable {
         btnViewGrid.setToggleGroup(viewGroup);
 
         AppPreferences.ViewMode mode = appPreferences != null ? appPreferences.getEvaluationsViewMode() : AppPreferences.ViewMode.LIST;
+        this.currentViewMode = mode;
         if (mode == AppPreferences.ViewMode.GRID) {
             btnViewGrid.setSelected(true);
-            applyViewMode(AppPreferences.ViewMode.GRID);
         } else {
             btnViewList.setSelected(true);
-            applyViewMode(AppPreferences.ViewMode.LIST);
         }
+        refreshSectionsDisplay();
 
-        viewGroup.selectedToggleProperty().addListener((obs, oldVal, newVal) -> {
+        viewGroup.selectedToggleProperty().addListener((_, oldVal, newVal) -> {
             if (newVal == null) {
                 if (oldVal != null) {
                     oldVal.setSelected(true);
@@ -115,56 +136,67 @@ public class EvaluationsViewController implements Initializable {
                 return;
             }
             AppPreferences.ViewMode selectedMode = newVal == btnViewGrid ? AppPreferences.ViewMode.GRID : AppPreferences.ViewMode.LIST;
-            applyViewMode(selectedMode);
+            this.currentViewMode = selectedMode;
+            refreshSectionsDisplay();
             if (appPreferences != null) {
                 appPreferences.setEvaluationsViewMode(selectedMode);
             }
         });
     }
 
-    private void applyViewMode(AppPreferences.ViewMode mode) {
-        boolean isGrid = (mode == AppPreferences.ViewMode.GRID);
-        if (evalTable != null) {
-            evalTable.setVisible(!isGrid);
-            evalTable.setManaged(!isGrid);
-        }
-        if (evalCardsScroll != null) {
-            evalCardsScroll.setVisible(isGrid);
-            evalCardsScroll.setManaged(isGrid);
-        }
-        if (isGrid) {
-            renderCards();
-        }
+    private void refreshSectionsDisplay() {
+        boolean isGrid = (currentViewMode == AppPreferences.ViewMode.GRID);
+        List<Evaluation> conceptionItems = filteredConceptionList != null ? filteredConceptionList : conceptionList;
+        List<Evaluation> printedItems = filteredPrintedList != null ? filteredPrintedList : printedList;
+
+        updateSectionVisibility(conceptionItems, isGrid, conceptionEmptyBox, conceptionTable, conceptionCardsFlowPane, false);
+        updateSectionVisibility(printedItems, isGrid, printedEmptyBox, printedTable, printedCardsFlowPane, true);
+
+        updateCountLabels(conceptionItems.size(), printedItems.size());
     }
 
-    private void renderCards() {
-        if (evalCardsFlowPane == null) return;
-        evalCardsFlowPane.getChildren().clear();
+    private void updateSectionVisibility(List<Evaluation> items,
+                                         boolean isGrid,
+                                         HBox emptyBox,
+                                         TableView<Evaluation> table,
+                                         FlowPane cardsFlow,
+                                         boolean isPrintedSection) {
+        boolean isEmpty = items.isEmpty();
 
-        List<Evaluation> items = filteredEvalList != null ? filteredEvalList : evalList;
-        if (items.isEmpty()) {
-            if (cardsEmptyStateBox != null) {
-                cardsEmptyStateBox.setVisible(true);
-                cardsEmptyStateBox.setManaged(true);
+        if (emptyBox != null) {
+            emptyBox.setVisible(isEmpty);
+            emptyBox.setManaged(isEmpty);
+        }
+
+        boolean showTable = !isEmpty && !isGrid;
+        if (table != null) {
+            table.setVisible(showTable);
+            table.setManaged(showTable);
+            if (showTable) {
+                double height = TABLE_HEADER_HEIGHT + (items.size() * TABLE_ROW_HEIGHT) + 4;
+                table.setMinHeight(height);
+                table.setPrefHeight(height);
+                table.setMaxHeight(height);
             }
-            return;
         }
 
-        if (cardsEmptyStateBox != null) {
-            cardsEmptyStateBox.setVisible(false);
-            cardsEmptyStateBox.setManaged(false);
-        }
-
-        for (Evaluation eval : items) {
-            evalCardsFlowPane.getChildren().add(createEvaluationCard(eval));
+        boolean showCards = !isEmpty && isGrid;
+        if (cardsFlow != null) {
+            cardsFlow.setVisible(showCards);
+            cardsFlow.setManaged(showCards);
+            cardsFlow.getChildren().clear();
+            if (showCards) {
+                for (Evaluation eval : items) {
+                    cardsFlow.getChildren().add(createEvaluationCard(eval, isPrintedSection));
+                }
+            }
         }
     }
 
-    private VBox createEvaluationCard(Evaluation eval) {
+    private VBox createEvaluationCard(Evaluation eval, boolean isPrintedSection) {
         VBox card = new VBox(10);
         card.getStyleClass().add("eval-card");
 
-        // Titre sur toute la largeur (2 lignes allouées pour ne pas couper le texte)
         Label lblTitle = new Label(eval.getDesignation() != null ? eval.getDesignation() : "Sans nom");
         lblTitle.getStyleClass().add("eval-card-title");
         lblTitle.setWrapText(true);
@@ -176,19 +208,8 @@ public class EvaluationsViewController implements Initializable {
             lblTitle.setTooltip(new Tooltip(eval.getDesignation()));
         }
 
-        // Badges : Statut DEVANT le Type
-        Label lblState = new Label();
-        lblState.getStyleClass().addAll("tag-badge", "eval-card-badge");
-        if (eval.getState() == EvaluationState.PRINTED) {
-            lblState.setText("Sujets imprimés");
-            lblState.setStyle("-fx-background-color: #e6f4ea; -fx-text-fill: #137333;");
-        } else if (eval.getState() == EvaluationState.ARCHIVED) {
-            lblState.setText("Archivée");
-            lblState.setStyle("-fx-background-color: #f1f3f4; -fx-text-fill: #5f6368;");
-        } else {
-            lblState.setText("Brouillon / Conception");
-            lblState.setStyle("-fx-background-color: #fef7e0; -fx-text-fill: #b06000;");
-        }
+        Label lblState = createStateBadge(eval.getState());
+        lblState.getStyleClass().add("eval-card-badge");
 
         Label lblType = new Label(eval.getType() != null ? eval.getType() : Evaluation.TYPE_CONTROLE_CONTINU);
         lblType.setStyle("-fx-background-color: -color-bg-subtle; -fx-text-fill: -color-fg-muted; -fx-padding: 2 6; -fx-background-radius: 4px; -fx-font-size: 11px;");
@@ -196,33 +217,42 @@ public class EvaluationsViewController implements Initializable {
         HBox badgesRow = new HBox(8, lblState, lblType);
         badgesRow.setAlignment(Pos.CENTER_LEFT);
 
-        // Informations & Métadonnées
         VBox detailsBox = new VBox(4);
-        DateTimeFormatter dtf = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-        String dateStr = eval.getCreatedAt() != null ? eval.getCreatedAt().format(dtf) : "-";
+        String dateStr = eval.getCreatedAt() != null ? eval.getCreatedAt().format(DATE_FORMATTER) : "-";
         int qCount = eval.getQuestions() != null ? eval.getQuestions().size() : 0;
         long durationMin = eval.getDuration() != null ? eval.getDuration().toMinutes() : 60;
 
-        Label lblDate = new Label("📅 Date : " + dateStr);
+        Label lblDate = new Label("Date : " + dateStr);
         lblDate.getStyleClass().add("eval-card-meta");
 
-        Label lblQuestions = new Label("❓ " + qCount + " question" + (qCount > 1 ? "s" : "") + " • Durée : " + durationMin + " min");
+        Label lblQuestions = new Label(qCount + " question" + (qCount > 1 ? "s" : "") + " • Durée : " + durationMin + " min");
         lblQuestions.getStyleClass().add("eval-card-meta");
 
-        Label lblOptions = new Label("📄 " + (eval.isDoubleSided() ? "Recto-Verso" : "Recto seul") + " • " + eval.getColumnCount() + " colonne" + (eval.getColumnCount() > 1 ? "s" : ""));
+        Label lblOptions = new Label((eval.isDoubleSided() ? "Recto-Verso" : "Recto seul") + " • " + eval.getColumnCount() + " colonne" + (eval.getColumnCount() > 1 ? "s" : ""));
         lblOptions.getStyleClass().add("eval-card-meta");
 
         detailsBox.getChildren().addAll(lblDate, lblQuestions, lblOptions);
 
-        // Corps de la carte (Body)
-        VBox body = new VBox(10);
-        body.getChildren().addAll(lblTitle, badgesRow, detailsBox);
+        VBox body = new VBox(10, lblTitle, badgesRow, detailsBox);
         VBox.setVgrow(body, Priority.ALWAYS);
 
-        // Pied de carte (Footer) avec menu kebab pour les actions
         HBox footer = new HBox(8);
         footer.setAlignment(Pos.CENTER_RIGHT);
         footer.getStyleClass().add("eval-card-footer");
+
+        if (isPrintedSection) {
+            Button btnPdf = new Button();
+            btnPdf.getStyleClass().add("card-action-btn");
+            FontIcon pdfIcon = new FontIcon(Feather.FILE_TEXT);
+            pdfIcon.setIconSize(14);
+            btnPdf.setGraphic(pdfIcon);
+            btnPdf.setTooltip(new Tooltip("Voir le PDF généré"));
+            btnPdf.setOnAction(e -> {
+                e.consume();
+                openPdfForEvaluation(eval);
+            });
+            footer.getChildren().add(btnPdf);
+        }
 
         Button btnMenu = new Button();
         btnMenu.getStyleClass().add("card-action-btn");
@@ -231,56 +261,7 @@ public class EvaluationsViewController implements Initializable {
         btnMenu.setGraphic(kebabIcon);
         btnMenu.setTooltip(new Tooltip("Actions de l'évaluation"));
 
-        ContextMenu menu = new ContextMenu();
-
-        if (eval.getState() == EvaluationState.CONCEPTION) {
-            MenuItem itemEdit = new MenuItem("Concevoir / Éditer les questions");
-            FontIcon editIcon = new FontIcon(Feather.EDIT_3);
-            editIcon.setIconSize(13);
-            itemEdit.setGraphic(editIcon);
-            itemEdit.setOnAction(ev -> {
-                ev.consume();
-                if (mainLayoutController != null) {
-                    mainLayoutController.openEvaluationBuilder(eval.getId());
-                }
-            });
-            menu.getItems().add(itemEdit);
-        } else {
-            MenuItem itemView = new MenuItem("Consulter / Corriger les réponses");
-            FontIcon viewIcon = new FontIcon(Feather.EYE);
-            viewIcon.setIconSize(13);
-            itemView.setGraphic(viewIcon);
-            itemView.setOnAction(ev -> {
-                ev.consume();
-                if (mainLayoutController != null) {
-                    mainLayoutController.openEvaluationBuilder(eval.getId());
-                }
-            });
-
-            MenuItem itemReset = new MenuItem("Retourner en mode conception");
-            FontIcon resetIcon = new FontIcon(Feather.ROTATE_CCW);
-            resetIcon.setIconSize(13);
-            resetIcon.setIconColor(javafx.scene.paint.Color.web("#ba1a1a"));
-            itemReset.setGraphic(resetIcon);
-            itemReset.setOnAction(ev -> {
-                ev.consume();
-                resetEvaluationToConception(eval);
-            });
-
-            menu.getItems().addAll(itemView, itemReset);
-        }
-
-        MenuItem itemDelete = new MenuItem("Supprimer l'évaluation");
-        FontIcon trashIcon = new FontIcon(Feather.TRASH_2);
-        trashIcon.setIconColor(javafx.scene.paint.Color.web("#ba1a1a"));
-        trashIcon.setIconSize(13);
-        itemDelete.setGraphic(trashIcon);
-        itemDelete.setOnAction(ev -> {
-            ev.consume();
-            deleteEvaluation(eval);
-        });
-        menu.getItems().add(itemDelete);
-
+        ContextMenu menu = buildContextMenu(eval, isPrintedSection);
         btnMenu.setOnAction(e -> {
             e.consume();
             if (menu.isShowing()) {
@@ -294,63 +275,267 @@ public class EvaluationsViewController implements Initializable {
         footer.setOnMouseClicked(javafx.event.Event::consume);
 
         card.getChildren().addAll(body, footer);
-
-        // Clic sur l'ensemble de la carte
-        card.setOnMouseClicked(event -> {
-            if (mainLayoutController != null) {
-                mainLayoutController.openEvaluationBuilder(eval.getId());
-            }
-        });
+        card.setOnMouseClicked(_ -> openEvaluation(eval));
 
         return card;
     }
 
-    private void setupTable() {
-        colDesignation.setCellValueFactory(new PropertyValueFactory<>("designation"));
-        if (colType != null) {
-            colType.setCellValueFactory(cellData -> {
-                if (cellData.getValue() != null && cellData.getValue().getType() != null) {
-                    return new javafx.beans.property.SimpleStringProperty(cellData.getValue().getType());
-                }
-                return new javafx.beans.property.SimpleStringProperty(Evaluation.TYPE_CONTROLE_CONTINU);
+    private ContextMenu buildContextMenu(Evaluation eval, boolean isPrintedSection) {
+        ContextMenu menu = new ContextMenu();
+
+        if (!isPrintedSection) {
+            MenuItem itemEdit = new MenuItem("Concevoir / Éditer les questions");
+            FontIcon editIcon = new FontIcon(Feather.EDIT_3);
+            editIcon.setIconSize(13);
+            itemEdit.setGraphic(editIcon);
+            itemEdit.setOnAction(ev -> {
+                ev.consume();
+                openBuilder(eval);
             });
-            colType.setCellFactory(col -> new TableCell<>() {
-                @Override
-                protected void updateItem(String item, boolean empty) {
-                    super.updateItem(item, empty);
-                    if (empty || item == null) {
-                        setText(null);
-                        setGraphic(null);
-                    } else {
-                        Label badge = new Label(item);
-                        badge.getStyleClass().add("tag-badge");
-                        if (Evaluation.TYPE_FIN_MODULE.equals(item)) {
-                            badge.setStyle("-fx-background-color: #fce8e6; -fx-text-fill: #c5221f;");
-                        } else {
-                            badge.setStyle("-fx-background-color: #e8f0fe; -fx-text-fill: #1a73e8;");
-                        }
-                        setGraphic(badge);
-                        setText(null);
-                    }
-                }
+            menu.getItems().add(itemEdit);
+        } else {
+            MenuItem itemDashboard = new MenuItem("Tableau de bord & Correction");
+            FontIcon dashIcon = new FontIcon(Feather.CHECK_CIRCLE);
+            dashIcon.setIconSize(13);
+            itemDashboard.setGraphic(dashIcon);
+            itemDashboard.setOnAction(ev -> {
+                ev.consume();
+                openCorrectionDashboard(eval);
             });
+
+            MenuItem itemPdf = new MenuItem("Voir le PDF généré");
+            FontIcon pdfIcon = new FontIcon(Feather.FILE_TEXT);
+            pdfIcon.setIconSize(13);
+            itemPdf.setGraphic(pdfIcon);
+            itemPdf.setOnAction(ev -> {
+                ev.consume();
+                openPdfForEvaluation(eval);
+            });
+
+            MenuItem itemView = new MenuItem("Consulter le sujet (lecture seule)");
+            FontIcon viewIcon = new FontIcon(Feather.EYE);
+            viewIcon.setIconSize(13);
+            itemView.setGraphic(viewIcon);
+            itemView.setOnAction(ev -> {
+                ev.consume();
+                openBuilder(eval);
+            });
+
+            MenuItem itemReset = new MenuItem("Retourner en mode conception");
+            FontIcon resetIcon = new FontIcon(Feather.ROTATE_CCW);
+            resetIcon.setIconSize(13);
+            resetIcon.setIconColor(javafx.scene.paint.Color.web("#ba1a1a"));
+            itemReset.setGraphic(resetIcon);
+            itemReset.setOnAction(ev -> {
+                ev.consume();
+                resetEvaluationToConception(eval);
+            });
+
+            menu.getItems().addAll(itemDashboard, itemPdf, itemView, new SeparatorMenuItem(), itemReset);
         }
-        colDate.setCellValueFactory(cellData -> {
-            if (cellData.getValue() != null && cellData.getValue().getCreatedAt() != null) {
-                return new javafx.beans.property.SimpleStringProperty(
-                        cellData.getValue().getCreatedAt().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-                );
+
+        MenuItem itemDelete = new MenuItem("Supprimer l'évaluation");
+        FontIcon trashIcon = new FontIcon(Feather.TRASH_2);
+        trashIcon.setIconColor(javafx.scene.paint.Color.web("#ba1a1a"));
+        trashIcon.setIconSize(13);
+        itemDelete.setGraphic(trashIcon);
+        itemDelete.setOnAction(ev -> {
+            ev.consume();
+            deleteEvaluation(eval);
+        });
+        menu.getItems().add(itemDelete);
+
+        return menu;
+    }
+
+    private void setupConceptionTable() {
+        configureCommonColumns(
+                colConceptionDesignation,
+                colConceptionType,
+                colConceptionDate,
+                colConceptionQuestions,
+                colConceptionState
+        );
+
+        colConceptionActions.setCellFactory(_ -> new TableCell<>() {
+            private final Button btnEdit = new Button("Éditer");
+            private final Button btnMenu = new Button();
+            private final HBox pane = new HBox(6, btnEdit, btnMenu);
+
+            {
+                pane.setAlignment(Pos.CENTER);
+
+                btnEdit.getStyleClass().add("card-action-btn");
+                btnEdit.setStyle("-fx-text-fill: #004faa; -fx-font-weight: 600;");
+                FontIcon editIcon = new FontIcon(Feather.EDIT_3);
+                editIcon.setIconSize(13);
+                btnEdit.setGraphic(editIcon);
+                btnEdit.setOnAction(e -> {
+                    e.consume();
+                    Evaluation eval = getTableRow() != null ? getTableRow().getItem() : null;
+                    if (eval != null) {
+                        openBuilder(eval);
+                    }
+                });
+
+                btnMenu.getStyleClass().add("card-action-btn");
+                FontIcon kebabIcon = new FontIcon(Feather.MORE_VERTICAL);
+                kebabIcon.setIconSize(15);
+                btnMenu.setGraphic(kebabIcon);
+                btnMenu.setTooltip(new Tooltip("Actions de l'évaluation"));
+                btnMenu.setOnAction(e -> {
+                    e.consume();
+                    Evaluation eval = getTableRow() != null ? getTableRow().getItem() : null;
+                    if (eval != null) {
+                        buildContextMenu(eval, false).show(btnMenu, Side.BOTTOM, 0, 0);
+                    }
+                });
             }
-            return new javafx.beans.property.SimpleStringProperty("-");
+
+            @Override
+            protected void updateItem(Void item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || getTableRow() == null || getTableRow().getItem() == null) {
+                    setText(null);
+                    setGraphic(null);
+                } else {
+                    setText(null);
+                    setGraphic(pane);
+                }
+            }
         });
 
-        colState.setCellValueFactory(cellData -> {
-            if (cellData.getValue() != null && cellData.getValue().getState() != null) {
-                return new javafx.beans.property.SimpleStringProperty(cellData.getValue().getState().name());
-            }
-            return new javafx.beans.property.SimpleStringProperty("CONCEPTION");
+        conceptionTable.setRowFactory(_ -> {
+            TableRow<Evaluation> row = new TableRow<>();
+            row.setOnMouseClicked(event -> {
+                if (event.getClickCount() == 2 && !row.isEmpty()) {
+                    openBuilder(row.getItem());
+                }
+            });
+            return row;
         });
-        colState.setCellFactory(col -> new TableCell<>() {
+
+        filteredConceptionList = new FilteredList<>(conceptionList, _ -> true);
+        SortedList<Evaluation> sortedConception = new SortedList<>(filteredConceptionList);
+        sortedConception.comparatorProperty().bind(conceptionTable.comparatorProperty());
+        conceptionTable.setItems(sortedConception);
+    }
+
+    private void setupPrintedTable() {
+        configureCommonColumns(
+                colPrintedDesignation,
+                colPrintedType,
+                colPrintedDate,
+                colPrintedQuestions,
+                colPrintedState
+        );
+
+        colPrintedActions.setCellFactory(_ -> new TableCell<>() {
+            private final Button btnPdf = new Button();
+            private final Button btnOpen = new Button("Corriger");
+            private final Button btnMenu = new Button();
+            private final HBox pane = new HBox(6, btnPdf, btnOpen, btnMenu);
+
+            {
+                pane.setAlignment(Pos.CENTER);
+
+                btnPdf.getStyleClass().add("card-action-btn");
+                FontIcon pdfIcon = new FontIcon(Feather.FILE_TEXT);
+                pdfIcon.setIconSize(14);
+                btnPdf.setGraphic(pdfIcon);
+                btnPdf.setTooltip(new Tooltip("Voir le PDF généré"));
+                btnPdf.setOnAction(e -> {
+                    e.consume();
+                    Evaluation eval = getTableRow() != null ? getTableRow().getItem() : null;
+                    if (eval != null) {
+                        openPdfForEvaluation(eval);
+                    }
+                });
+
+                btnOpen.getStyleClass().add("card-action-btn");
+                btnOpen.setStyle("-fx-text-fill: #004faa; -fx-font-weight: 600;");
+                FontIcon arrowIcon = new FontIcon(Feather.ARROW_RIGHT);
+                arrowIcon.setIconSize(13);
+                btnOpen.setGraphic(arrowIcon);
+                btnOpen.setOnAction(e -> {
+                    e.consume();
+                    Evaluation eval = getTableRow() != null ? getTableRow().getItem() : null;
+                    if (eval != null) {
+                        openCorrectionDashboard(eval);
+                    }
+                });
+
+                btnMenu.getStyleClass().add("card-action-btn");
+                FontIcon kebabIcon = new FontIcon(Feather.MORE_VERTICAL);
+                kebabIcon.setIconSize(15);
+                btnMenu.setGraphic(kebabIcon);
+                btnMenu.setTooltip(new Tooltip("Actions de l'évaluation"));
+                btnMenu.setOnAction(e -> {
+                    e.consume();
+                    Evaluation eval = getTableRow() != null ? getTableRow().getItem() : null;
+                    if (eval != null) {
+                        buildContextMenu(eval, true).show(btnMenu, Side.BOTTOM, 0, 0);
+                    }
+                });
+            }
+
+            @Override
+            protected void updateItem(Void item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || getTableRow() == null || getTableRow().getItem() == null) {
+                    setText(null);
+                    setGraphic(null);
+                } else {
+                    setText(null);
+                    setGraphic(pane);
+                }
+            }
+        });
+
+        printedTable.setRowFactory(_ -> {
+            TableRow<Evaluation> row = new TableRow<>();
+            row.setOnMouseClicked(event -> {
+                if (event.getClickCount() == 2 && !row.isEmpty()) {
+                    openCorrectionDashboard(row.getItem());
+                }
+            });
+            return row;
+        });
+
+        filteredPrintedList = new FilteredList<>(printedList, _ -> true);
+        SortedList<Evaluation> sortedPrinted = new SortedList<>(filteredPrintedList);
+        sortedPrinted.comparatorProperty().bind(printedTable.comparatorProperty());
+        printedTable.setItems(sortedPrinted);
+    }
+
+    private void configureCommonColumns(TableColumn<Evaluation, String> colDesignation,
+                                        TableColumn<Evaluation, String> colType,
+                                        TableColumn<Evaluation, String> colDate,
+                                        TableColumn<Evaluation, String> colQuestions,
+                                        TableColumn<Evaluation, String> colState) {
+        colDesignation.setCellValueFactory(c -> new SimpleStringProperty(
+                c.getValue() != null && c.getValue().getDesignation() != null ? c.getValue().getDesignation() : "Sans nom"
+        ));
+        colDesignation.setCellFactory(_ -> new TableCell<>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                    setGraphic(null);
+                    setStyle("");
+                } else {
+                    setText(item);
+                    setGraphic(null);
+                    setStyle("-fx-font-weight: 600; -fx-text-fill: -color-fg-default;");
+                }
+            }
+        });
+
+        colType.setCellValueFactory(c -> new SimpleStringProperty(
+                c.getValue() != null && c.getValue().getType() != null ? c.getValue().getType() : Evaluation.TYPE_CONTROLE_CONTINU
+        ));
+        colType.setCellFactory(_ -> new TableCell<>() {
             @Override
             protected void updateItem(String item, boolean empty) {
                 super.updateItem(item, empty);
@@ -358,141 +543,76 @@ public class EvaluationsViewController implements Initializable {
                     setText(null);
                     setGraphic(null);
                 } else {
-                    Label badge = new Label();
+                    Label badge = new Label(item);
                     badge.getStyleClass().add("tag-badge");
-                    switch (item) {
-                        case "CONCEPTION" -> {
-                            badge.setText("Brouillon / Conception");
-                            badge.setStyle("-fx-background-color: #fee2e2; -fx-text-fill: #991b1b;");
-                        }
-                        case "PRINTED" -> {
-                            badge.setText("Prêt pour impression");
-                            badge.setStyle("-fx-background-color: #fef3c7; -fx-text-fill: #92400e;");
-                        }
-                        case "ARCHIVED" -> {
-                            badge.setText("Copies scannées / Noté");
-                            badge.setStyle("-fx-background-color: #d1fae5; -fx-text-fill: #065f46;");
-                        }
-                        default -> badge.setText(item);
+                    if (Evaluation.TYPE_FIN_MODULE.equals(item)) {
+                        badge.setStyle("-fx-background-color: #fce8e6; -fx-text-fill: #c5221f;");
+                    } else {
+                        badge.setStyle("-fx-background-color: #e8f0fe; -fx-text-fill: #1a73e8;");
                     }
                     setGraphic(badge);
-                    setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+                    setText(null);
                 }
             }
         });
 
-        colQuestions.setCellValueFactory(cellData -> {
-            int count = (cellData.getValue() != null && cellData.getValue().getQuestions() != null)
-                    ? cellData.getValue().getQuestions().size() : 0;
-            return new javafx.beans.property.SimpleObjectProperty<>(count);
+        colDate.setCellValueFactory(c -> {
+            if (c.getValue() != null && c.getValue().getCreatedAt() != null) {
+                return new SimpleStringProperty(c.getValue().getCreatedAt().format(DATE_FORMATTER));
+            }
+            return new SimpleStringProperty("-");
         });
 
-        // Colonne Actions intégrée dans chaque ligne avec menu kebab
-        colActions.setCellFactory(col -> new TableCell<>() {
-            private final Button btnMenu = new Button();
+        colQuestions.setCellValueFactory(c -> {
+            int qCount = (c.getValue() != null && c.getValue().getQuestions() != null)
+                    ? c.getValue().getQuestions().size() : 0;
+            return new SimpleStringProperty(qCount + " question" + (qCount > 1 ? "s" : ""));
+        });
 
-            {
-                btnMenu.getStyleClass().add("card-action-btn");
-                FontIcon kebabIcon = new FontIcon(Feather.MORE_VERTICAL);
-                kebabIcon.setIconSize(15);
-                btnMenu.setGraphic(kebabIcon);
-                btnMenu.setTooltip(new Tooltip("Actions de l'évaluation"));
-
-                btnMenu.setOnMousePressed(e -> {
-                    int idx = getIndex();
-                    if (idx >= 0 && idx < getTableView().getItems().size()) {
-                        getTableView().getSelectionModel().select(idx);
-                    }
-                });
-
-                btnMenu.setOnAction(e -> {
-                    e.consume();
-                    int idx = getIndex();
-                    if (idx < 0 || idx >= getTableView().getItems().size()) return;
-                    getTableView().getSelectionModel().select(idx);
-                    Evaluation item = getTableView().getItems().get(idx);
-                    if (item == null) return;
-
-                    ContextMenu menu = new ContextMenu();
-
-                    if (item.getState() == EvaluationState.CONCEPTION) {
-                        MenuItem itemEdit = new MenuItem("Concevoir / Éditer les questions");
-                        FontIcon editIcon = new FontIcon(Feather.EDIT_3);
-                        editIcon.setIconSize(13);
-                        itemEdit.setGraphic(editIcon);
-                        itemEdit.setOnAction(ev -> {
-                            ev.consume();
-                            mainLayoutController.openEvaluationBuilder(item.getId());
-                        });
-                        menu.getItems().add(itemEdit);
-                    } else {
-                        MenuItem itemView = new MenuItem("Consulter / Corriger les réponses");
-                        FontIcon viewIcon = new FontIcon(Feather.EYE);
-                        viewIcon.setIconSize(13);
-                        itemView.setGraphic(viewIcon);
-                        itemView.setOnAction(ev -> {
-                            ev.consume();
-                            mainLayoutController.openEvaluationBuilder(item.getId());
-                        });
-
-                        MenuItem itemReset = new MenuItem("Retourner en mode conception");
-                        FontIcon resetIcon = new FontIcon(Feather.ROTATE_CCW);
-                        resetIcon.setIconSize(13);
-                        resetIcon.setIconColor(javafx.scene.paint.Color.web("#ba1a1a"));
-                        itemReset.setGraphic(resetIcon);
-                        itemReset.setOnAction(ev -> {
-                            ev.consume();
-                            resetEvaluationToConception(item);
-                        });
-
-                        menu.getItems().addAll(itemView, itemReset);
-                    }
-
-                    MenuItem itemDelete = new MenuItem("Supprimer l'évaluation");
-                    FontIcon trashIcon = new FontIcon(Feather.TRASH_2);
-                    trashIcon.setIconColor(javafx.scene.paint.Color.web("#ba1a1a"));
-                    trashIcon.setIconSize(13);
-                    itemDelete.setGraphic(trashIcon);
-                    itemDelete.setOnAction(ev -> {
-                        ev.consume();
-                        deleteEvaluation(item);
-                    });
-
-                    menu.getItems().add(itemDelete);
-                    menu.show(btnMenu, Side.BOTTOM, 0, 0);
-                });
-            }
-
+        colState.setCellValueFactory(c -> {
+            EvaluationState st = (c.getValue() != null && c.getValue().getState() != null)
+                    ? c.getValue().getState() : EvaluationState.CONCEPTION;
+            return new SimpleStringProperty(st.name());
+        });
+        colState.setCellFactory(_ -> new TableCell<>() {
             @Override
-            protected void updateItem(Void item, boolean empty) {
+            protected void updateItem(String item, boolean empty) {
                 super.updateItem(item, empty);
-                if (empty || getIndex() < 0 || getIndex() >= getTableView().getItems().size()) {
+                if (empty || item == null) {
+                    setText(null);
                     setGraphic(null);
                 } else {
-                    setGraphic(btnMenu);
-                    setAlignment(Pos.CENTER);
+                    EvaluationState state;
+                    try {
+                        state = EvaluationState.valueOf(item);
+                    } catch (IllegalArgumentException _) {
+                        state = EvaluationState.CONCEPTION;
+                    }
+                    setGraphic(createStateBadge(state));
+                    setText(null);
                 }
             }
         });
+    }
 
-        // Double-clic sur une ligne pour ouvrir le concepteur
-        evalTable.setRowFactory(tv -> {
-            TableRow<Evaluation> row = new TableRow<>();
-            row.setOnMouseClicked(event -> {
-                if (event.getClickCount() == 2 && (!row.isEmpty())) {
-                    Evaluation eval = row.getItem();
-                    if (eval != null) {
-                        mainLayoutController.openEvaluationBuilder(eval.getId());
-                    }
-                }
-            });
-            return row;
-        });
-
-        filteredEvalList = new javafx.collections.transformation.FilteredList<>(evalList, p -> true);
-        javafx.collections.transformation.SortedList<Evaluation> sortedList = new javafx.collections.transformation.SortedList<>(filteredEvalList);
-        sortedList.comparatorProperty().bind(evalTable.comparatorProperty());
-        evalTable.setItems(sortedList);
+    private Label createStateBadge(EvaluationState state) {
+        Label badge = new Label();
+        badge.getStyleClass().add("tag-badge");
+        switch (state) {
+            case PRINTED -> {
+                badge.setText("Prêt pour impression");
+                badge.setStyle("-fx-background-color: #fef3c7; -fx-text-fill: #92400e;");
+            }
+            case ARCHIVED -> {
+                badge.setText("Copies scannées / Noté");
+                badge.setStyle("-fx-background-color: #d1fae5; -fx-text-fill: #065f46;");
+            }
+            case null, default -> {
+                badge.setText("Brouillon / Conception");
+                badge.setStyle("-fx-background-color: #fef7e0; -fx-text-fill: #b06000;");
+            }
+        }
+        return badge;
     }
 
     private void setupIcons() {
@@ -501,48 +621,92 @@ public class EvaluationsViewController implements Initializable {
 
     private void setupListeners() {
         if (searchField != null) {
-            searchField.textProperty().addListener((obs, oldVal, newVal) -> filterEvaluations(newVal));
+            searchField.textProperty().addListener((_, _, newVal) -> filterEvaluations(newVal));
         }
 
-        evalTable.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
-            if (newVal != null) {
-                if (mainLayoutController != null) {
-                    mainLayoutController.setActiveEvaluation(newVal);
+        if (conceptionTable != null) {
+            conceptionTable.getSelectionModel().selectedItemProperty().addListener((_, _, newVal) -> {
+                if (newVal != null) {
+                    if (printedTable != null) printedTable.getSelectionModel().clearSelection();
+                    if (mainLayoutController != null) mainLayoutController.setActiveEvaluation(newVal);
+                } else if (printedTable == null || printedTable.getSelectionModel().getSelectedItem() == null) {
+                    if (mainLayoutController != null) mainLayoutController.clearActiveEvaluation();
                 }
-            } else {
-                if (mainLayoutController != null) {
-                    mainLayoutController.clearActiveEvaluation();
+            });
+        }
+
+        if (printedTable != null) {
+            printedTable.getSelectionModel().selectedItemProperty().addListener((_, _, newVal) -> {
+                if (newVal != null) {
+                    if (conceptionTable != null) conceptionTable.getSelectionModel().clearSelection();
+                    if (mainLayoutController != null) mainLayoutController.setActiveEvaluation(newVal);
+                } else if (conceptionTable == null || conceptionTable.getSelectionModel().getSelectedItem() == null) {
+                    if (mainLayoutController != null) mainLayoutController.clearActiveEvaluation();
                 }
-            }
-        });
+            });
+        }
     }
 
     private void filterEvaluations(String query) {
-        if (filteredEvalList == null) return;
-        if (query == null || query.isBlank()) {
-            filteredEvalList.setPredicate(p -> true);
-        } else {
-            String lower = query.trim().toLowerCase();
-            filteredEvalList.setPredicate(e -> {
-                String desig = e.getDesignation() != null ? e.getDesignation().toLowerCase() : "";
-                String type = e.getType() != null ? e.getType().toLowerCase() : "";
-                return desig.contains(lower) || type.contains(lower);
-            });
-        }
-        updateCountLabel(filteredEvalList.size());
-        if (evalCardsScroll != null && evalCardsScroll.isVisible()) {
-            renderCards();
-        }
+        String lower = (query == null || query.isBlank()) ? "" : query.trim().toLowerCase();
+        java.util.function.Predicate<Evaluation> predicate = e -> {
+            if (lower.isEmpty()) return true;
+            String desig = e.getDesignation() != null ? e.getDesignation().toLowerCase() : "";
+            String type = e.getType() != null ? e.getType().toLowerCase() : "";
+            return desig.contains(lower) || type.contains(lower);
+        };
+
+        if (filteredConceptionList != null) filteredConceptionList.setPredicate(predicate);
+        if (filteredPrintedList != null) filteredPrintedList.setPredicate(predicate);
+
+        refreshSectionsDisplay();
     }
 
-    private void updateCountLabel(int count) {
+    private void updateCountLabels(int conceptionCount, int printedCount) {
+        int total = conceptionCount + printedCount;
         if (lblEvalCount != null) {
-            lblEvalCount.setText(count + " évaluation" + (count > 1 ? "s" : ""));
+            lblEvalCount.setText(total + " évaluation" + (total > 1 ? "s" : ""));
+        }
+        if (lblConceptionCount != null) {
+            lblConceptionCount.setText(String.valueOf(conceptionCount));
+        }
+        if (lblPrintedCount != null) {
+            lblPrintedCount.setText(String.valueOf(printedCount));
         }
     }
 
-    public Evaluation getSelectedEvaluation() {
-        return evalTable != null ? evalTable.getSelectionModel().getSelectedItem() : null;
+    private void openEvaluation(Evaluation eval) {
+        if (eval == null) return;
+        if (eval.getState() == EvaluationState.CONCEPTION || eval.getState() == null) {
+            openBuilder(eval);
+        } else {
+            openCorrectionDashboard(eval);
+        }
+    }
+
+    private void openBuilder(Evaluation eval) {
+        if (eval != null && mainLayoutController != null) {
+            mainLayoutController.openEvaluationBuilder(eval.getId());
+        }
+    }
+
+    private void openCorrectionDashboard(Evaluation eval) {
+        if (eval != null && mainLayoutController != null) {
+            String groupId = currentGroup != null ? currentGroup.getId() : eval.groupId();
+            mainLayoutController.showCorrectionForEvaluation(groupId, eval.getId());
+        }
+    }
+
+    private void openPdfForEvaluation(Evaluation eval) {
+        if (eval == null || documentService == null || mainLayoutController == null) return;
+        File pdf = documentService.getGeneratedPdfFile(eval.getId());
+        if (pdf != null && pdf.exists()) {
+            String groupId = currentGroup != null ? currentGroup.getId() : eval.groupId();
+            mainLayoutController.openPdfViewer(pdf, "Sujet : " + eval.getDesignation(),
+                    () -> mainLayoutController.showEvaluationsForGroup(groupId));
+        } else {
+            notificationService.showWarning("Fichier introuvable", "Le sujet PDF n'a pas été trouvé pour cette évaluation.");
+        }
     }
 
     public void setGroup(Group group) {
@@ -553,40 +717,37 @@ public class EvaluationsViewController implements Initializable {
         if (group != null) {
             loadEvaluations(group.getId());
         } else {
-            evalList.clear();
-            fullEvalList.clear();
-            updateCountLabel(0);
-            if (evalCardsFlowPane != null) evalCardsFlowPane.getChildren().clear();
-            if (cardsEmptyStateBox != null) {
-                cardsEmptyStateBox.setVisible(true);
-                cardsEmptyStateBox.setManaged(true);
-            }
+            clearTablesAndLists();
         }
     }
 
-    public Group getCurrentGroup() {
-        return currentGroup;
-    }
-
-    public void selectGroup(String groupId) {
-        if (groupId == null) return;
-        Group g = groupService.getGroup(groupId);
-        if (g != null) {
-            setGroup(g);
-        }
+    private void clearTablesAndLists() {
+        if (conceptionTable != null) conceptionTable.getSelectionModel().clearSelection();
+        if (printedTable != null) printedTable.getSelectionModel().clearSelection();
+        conceptionList.clear();
+        printedList.clear();
+        refreshSectionsDisplay();
     }
 
     public void loadEvaluations(String groupId) {
+        if (conceptionTable != null) conceptionTable.getSelectionModel().clearSelection();
+        if (printedTable != null) printedTable.getSelectionModel().clearSelection();
+
         if (groupId == null) {
-            evalList.clear();
-            fullEvalList.clear();
-            updateCountLabel(0);
+            clearTablesAndLists();
             return;
         }
-        var evals = evaluationService.getEvaluationsByGroup(groupId).stream()
-                .filter(e -> e.getState() == EvaluationState.CONCEPTION)
+
+        List<Evaluation> allEvals = evaluationService.getEvaluationsByGroup(groupId);
+        List<Evaluation> inConception = allEvals.stream()
+                .filter(e -> e.getState() == null || e.getState() == EvaluationState.CONCEPTION)
                 .toList();
-        evalList.setAll(evals);
+        List<Evaluation> printedOrArchived = allEvals.stream()
+                .filter(e -> e.getState() == EvaluationState.PRINTED || e.getState() == EvaluationState.ARCHIVED)
+                .toList();
+
+        conceptionList.setAll(inConception);
+        printedList.setAll(printedOrArchived);
         filterEvaluations(searchField != null ? searchField.getText() : null);
     }
 
@@ -645,11 +806,13 @@ public class EvaluationsViewController implements Initializable {
         String groupId = selected.groupId() != null ? selected.groupId()
                 : (currentGroup != null ? currentGroup.getId() : null);
 
-        String message = "Êtes-vous sûr de vouloir supprimer définitivement l'évaluation « " + selected.getDesignation() + " » ?\n\n"
-                + "Cette action est irréversible et supprimera l'intégralité des données associées :\n"
-                + "• Les questions, réponses et barèmes de l'épreuve\n"
-                + "• Les documents PDF générés et les codes-barres\n"
-                + "• Les copies scannées et les corrections associées.";
+        String message = """
+                Êtes-vous sûr de vouloir supprimer définitivement l'évaluation « %s » ?
+
+                Cette action est irréversible et supprimera l'intégralité des données associées :
+                • Les questions, réponses et barèmes de l'épreuve
+                • Les documents PDF générés et les codes-barres
+                • Les copies scannées et les corrections associées.""".formatted(selected.getDesignation());
 
         if (!notificationService.confirm(
                 "Supprimer l'évaluation",
@@ -676,14 +839,18 @@ public class EvaluationsViewController implements Initializable {
     public void resetEvaluationToConception(Evaluation selected) {
         if (selected == null) return;
 
-        String message = "Attention : cette action va repasser l'évaluation « " + selected.getDesignation() + " » en mode conception.\n\n"
-                + "Toutes les données de production associées seront DÉFINITIVEMENT supprimées :\n"
-                + "• Le document PDF des copies générées\n"
-                + "• Les grilles de copies et codes-barres étudiants\n"
-                + "• Les scans importés et les corrections optiques\n"
-                + "• Toutes les notes et statistiques calculées\n\n"
-                + "Les questions, réponses et paramètres de conception seront intégralement conservés.\n\n"
-                + "Souhaitez-vous continuer ?";
+        String message = """
+                Attention : cette action va repasser l'évaluation « %s » en mode conception.
+
+                Toutes les données de production associées seront DÉFINITIVEMENT supprimées :
+                • Le document PDF des copies générées
+                • Les grilles de copies et codes-barres étudiants
+                • Les scans importés et les corrections optiques
+                • Toutes les notes et statistiques calculées
+
+                Les questions, réponses et paramètres de conception seront intégralement conservés.
+
+                Souhaitez-vous continuer ?""".formatted(selected.getDesignation());
 
         if (!notificationService.confirm(
                 "Réinitialiser la production",

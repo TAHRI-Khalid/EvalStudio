@@ -45,19 +45,14 @@ public class MainLayoutController implements Initializable, NotificationService.
 
     @FXML private Button btnNavBack;
     @FXML private Button btnAllGroups;
-    @FXML private Button btnAllCourses; // FXML compatibility
     @FXML private Separator headerSeparator;
     @FXML private HBox groupBannerBox;
-    @FXML private HBox courseBannerBox; // FXML compatibility
     @FXML private HBox bannerAvatarBox;
     @FXML private Label lblGroupTitle;
-    @FXML private Label lblCourseTitle; // FXML compatibility
     @FXML private Label lblGroupSubtitle;
-    @FXML private Label lblCourseSubtitle; // FXML compatibility
 
     @FXML private Separator evalSeparator;
     @FXML private HBox evaluationBannerBox;
-    @FXML private HBox evalAvatarBox;
     @FXML private Label lblEvaluationTitle;
     @FXML private Label lblEvaluationSubtitle;
 
@@ -95,26 +90,9 @@ public class MainLayoutController implements Initializable, NotificationService.
         showGroupsView();
     }
 
-    private Button getGroupsButton() {
-        return btnAllGroups != null ? btnAllGroups : btnAllCourses;
-    }
-
-    private HBox getBannerBox() {
-        return groupBannerBox != null ? groupBannerBox : courseBannerBox;
-    }
-
-    private Label getTitleLabel() {
-        return lblGroupTitle != null ? lblGroupTitle : lblCourseTitle;
-    }
-
-    private Label getSubtitleLabel() {
-        return lblGroupSubtitle != null ? lblGroupSubtitle : lblCourseSubtitle;
-    }
-
     private void setupIcons() {
         if (btnNavBack != null) btnNavBack.setGraphic(new FontIcon(Feather.ARROW_LEFT));
-        Button btn = getGroupsButton();
-        if (btn != null) btn.setGraphic(new FontIcon(Feather.GRID));
+        if (btnAllGroups != null) btnAllGroups.setGraphic(new FontIcon(Feather.GRID));
         if (btnSettings != null) btnSettings.setGraphic(new FontIcon(Feather.SETTINGS));
     }
 
@@ -156,10 +134,9 @@ public class MainLayoutController implements Initializable, NotificationService.
     }
 
     public void setBannerVisible(boolean visible) {
-        HBox banner = getBannerBox();
-        if (banner != null) {
-            banner.setVisible(visible);
-            banner.setManaged(visible);
+        if (groupBannerBox != null) {
+            groupBannerBox.setVisible(visible);
+            groupBannerBox.setManaged(visible);
         }
         if (headerSeparator != null) {
             headerSeparator.setVisible(visible);
@@ -179,11 +156,10 @@ public class MainLayoutController implements Initializable, NotificationService.
     public void setActiveGroup(Group group, boolean navigateToWorkspace) {
         this.activeGroup = group;
         clearActiveEvaluation();
-        Label lblTitle = getTitleLabel();
         if (group != null) {
             setBannerVisible(true);
-            if (lblTitle != null) {
-                lblTitle.setText(group.getName() != null ? group.getName() : "Sans nom");
+            if (lblGroupTitle != null) {
+                lblGroupTitle.setText(group.getName() != null ? group.getName() : "Sans nom");
             }
             updateGroupSubtitle();
             if (bannerAvatarBox != null) {
@@ -195,7 +171,7 @@ public class MainLayoutController implements Initializable, NotificationService.
             }
         } else {
             setBannerVisible(false);
-            if (lblTitle != null) lblTitle.setText("Sélectionnez un groupe");
+            if (lblGroupTitle != null) lblGroupTitle.setText("Sélectionnez un groupe");
             updateGroupSubtitle();
             if (bannerAvatarBox != null) {
                 bannerAvatarBox.setStyle("-fx-background-color: #004faa; -fx-background-radius: 8px; -fx-min-width: 34px; -fx-min-height: 34px; -fx-max-width: 34px; -fx-max-height: 34px;");
@@ -243,8 +219,7 @@ public class MainLayoutController implements Initializable, NotificationService.
     }
 
     private void updateGroupSubtitle() {
-        Label lblSubtitle = getSubtitleLabel();
-        if (lblSubtitle == null) return;
+        if (lblGroupSubtitle == null) return;
 
         if (activeGroup != null) {
             StringBuilder sb = new StringBuilder();
@@ -252,12 +227,12 @@ public class MainLayoutController implements Initializable, NotificationService.
                 sb.append(activeGroup.getSection());
             }
             if (activeGroup.getYear() != null && !activeGroup.getYear().isBlank()) {
-                if (sb.length() > 0) sb.append(" • ");
+                if (!sb.isEmpty()) sb.append(" • ");
                 sb.append(activeGroup.getYear());
             }
-            lblSubtitle.setText(sb.length() > 0 ? sb.toString() : "Groupe actif");
+            lblGroupSubtitle.setText(!sb.isEmpty() ? sb.toString() : "Groupe actif");
         } else {
-            lblSubtitle.setText("Filière • Année");
+            lblGroupSubtitle.setText("Filière • Année");
         }
     }
 
@@ -277,30 +252,26 @@ public class MainLayoutController implements Initializable, NotificationService.
             };
         }
         if (!stateLabel.isEmpty()) {
-            if (sb.length() > 0) sb.append(" • ");
+            if (!sb.isEmpty()) sb.append(" • ");
             sb.append(stateLabel);
         }
         int qCount = evaluation.getQuestions() != null ? evaluation.getQuestions().size() : 0;
         if (qCount > 0) {
-            if (sb.length() > 0) sb.append(" • ");
+            if (!sb.isEmpty()) sb.append(" • ");
             sb.append(qCount).append(" question").append(qCount > 1 ? "s" : "");
         }
         if (evaluation.getDuration() != null) {
-            if (sb.length() > 0) sb.append(" • ");
+            if (!sb.isEmpty()) sb.append(" • ");
             sb.append(evaluation.getDuration().toMinutes()).append(" min");
         }
-        lblEvaluationSubtitle.setText(sb.length() > 0 ? sb.toString() : "Épreuve");
-    }
-
-    public Group getActiveGroup() {
-        return activeGroup;
+        lblEvaluationSubtitle.setText(!sb.isEmpty() ? sb.toString() : "Épreuve");
     }
 
     private Group resolveGroup(String groupId) {
         if (groupId != null && !groupId.isBlank()) {
             try {
                 return groupService.getGroup(groupId);
-            } catch (Exception e) {
+            } catch (Exception _) {
                 log.warn("Groupe introuvable pour l'identifiant : {}", groupId);
             }
         }
@@ -309,7 +280,7 @@ public class MainLayoutController implements Initializable, NotificationService.
         }
         List<Group> groups = groupService.getAllGroups();
         if (!groups.isEmpty()) {
-            return groups.get(0);
+            return groups.getFirst();
         }
         return null;
     }
@@ -317,7 +288,7 @@ public class MainLayoutController implements Initializable, NotificationService.
     @FXML
     public void showGroupsView() {
         clearNavigationHistory();
-        setActiveButton(getGroupsButton());
+        setActiveButton(btnAllGroups);
         clearActiveEvaluation();
         setBannerVisible(false);
         loadView("/views/groups-view.fxml");
@@ -348,27 +319,11 @@ public class MainLayoutController implements Initializable, NotificationService.
         }
     }
 
-    public void showWorkspace(String groupId, int tabIndex) {
-        Group group = resolveGroup(groupId);
-        setActiveGroup(group, false);
-        showWorkspace(group, tabIndex);
-    }
-
-    @FXML
-    public void showStudentsView() {
-        showStudentsForGroup(activeGroup != null ? activeGroup.getId() : null);
-    }
-
     public void showStudentsForGroup(String groupId) {
         Group group = resolveGroup(groupId);
         setActiveGroup(group, false);
         clearActiveEvaluation();
         showWorkspace(group, 0);
-    }
-
-    @FXML
-    public void showEvaluationsView() {
-        showEvaluationsForGroup(activeGroup != null ? activeGroup.getId() : null);
     }
 
     public void showEvaluationsForGroup(String groupId) {
@@ -378,20 +333,31 @@ public class MainLayoutController implements Initializable, NotificationService.
         showWorkspace(group, 1);
     }
 
-    @FXML
-    public void showCorrectionView() {
-        showCorrectionForEvaluation(activeGroup != null ? activeGroup.getId() : null, null);
-    }
-
     public void showCorrectionForEvaluation(String groupId, String evaluationId) {
         Group group = resolveGroup(groupId);
+        if (evaluationId == null || evaluationId.isBlank()) {
+            showEvaluationsForGroup(group != null ? group.getId() : groupId);
+            return;
+        }
         setActiveGroup(group, false);
+        pushBackAction(() -> {
+            if (group != null) {
+                showEvaluationsForGroup(group.getId());
+            } else {
+                showGroupsView();
+            }
+        });
         setActiveButton(null);
         setBannerVisible(true);
-        GroupWorkspaceViewController c = getOrCreateWorkspace();
-        if (c != null) {
-            c.selectGroupAndEvaluation(group, evaluationId);
-            setContentNode(workspaceNode);
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/views/correction-view.fxml"));
+            loader.setControllerFactory(applicationContext::getBean);
+            Node view = loader.load();
+            CorrectionViewController controller = loader.getController();
+            controller.openEvaluation(group, evaluationId);
+            setContentNode(view);
+        } catch (IOException e) {
+            log.error("Échec de l'ouverture du tableau de bord de correction", e);
         }
     }
 
@@ -472,8 +438,7 @@ public class MainLayoutController implements Initializable, NotificationService.
     }
 
     private void setActiveButton(Button active) {
-        Button groupsBtn = getGroupsButton();
-        for (Button btn : new Button[]{groupsBtn, btnSettings}) {
+        for (Button btn : new Button[]{btnAllGroups, btnSettings}) {
             if (btn != null) {
                 if (btn == active) {
                     btn.setStyle("-fx-background-color: #e5e8ee; -fx-text-fill: #004faa; -fx-font-weight: 700;");
@@ -505,7 +470,7 @@ public class MainLayoutController implements Initializable, NotificationService.
     }
 
     @FXML
-    public void onCourseBannerClicked() {
+    public void onGroupBannerClicked() {
         if (activeGroup != null) {
             clearActiveEvaluation();
             showWorkspace(activeGroup, 0);
@@ -514,7 +479,7 @@ public class MainLayoutController implements Initializable, NotificationService.
 
     private void setupShortcutsListener() {
         if (contentArea != null) {
-            contentArea.sceneProperty().addListener((obs, oldScene, newScene) -> {
+            contentArea.sceneProperty().addListener((_, _, newScene) -> {
                 if (newScene != null) {
                     setupKeyboardShortcuts(newScene);
                 }
@@ -524,7 +489,6 @@ public class MainLayoutController implements Initializable, NotificationService.
 
     private void setupKeyboardShortcuts(Scene scene) {
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F, KeyCombination.CONTROL_DOWN), this::focusSearchField);
-        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.S, KeyCombination.CONTROL_DOWN), this::triggerSaveIfBuilder);
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.N, KeyCombination.CONTROL_DOWN), this::triggerNewAction);
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.ESCAPE), this::navigateBack);
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.LEFT, KeyCombination.ALT_DOWN), this::navigateBack);
@@ -565,15 +529,6 @@ public class MainLayoutController implements Initializable, NotificationService.
             }
         }
         return null;
-    }
-
-    private void triggerSaveIfBuilder() {
-        if (activeEvaluation != null && contentArea != null) {
-            Button btnSave = findButtonByText(contentArea, "Enregistrer");
-            if (btnSave != null && !btnSave.isDisable()) {
-                btnSave.fire();
-            }
-        }
     }
 
     private void handleEscapeFallback() {
@@ -624,41 +579,20 @@ public class MainLayoutController implements Initializable, NotificationService.
         toast.setMaxWidth(420);
         toast.setPickOnBounds(true);
 
-        FontIcon icon;
-        String defaultTitle;
-        String titleColor;
+        record ToastVisual(String styleClass, Feather feather, String iconColor, String titleColor, String defaultTitle) {}
+        ToastVisual visual = switch (type) {
+            case SUCCESS -> new ToastVisual("toast-success", Feather.CHECK_CIRCLE, "#1b8744", "#1b8744", "Succès");
+            case ERROR -> new ToastVisual("toast-error", Feather.ALERT_OCTAGON, "#ba1a1a", "#ba1a1a", "Erreur");
+            case WARNING -> new ToastVisual("toast-warning", Feather.ALERT_TRIANGLE, "#d97706", "#b45309", "Attention");
+            case null, default -> new ToastVisual("toast-info", Feather.INFO, "#004faa", "#004faa", "Information");
+        };
 
-        switch (type) {
-            case SUCCESS -> {
-                toast.getStyleClass().add("toast-success");
-                icon = new FontIcon(Feather.CHECK_CIRCLE);
-                icon.setIconColor(javafx.scene.paint.Color.web("#1b8744"));
-                defaultTitle = "Succès";
-                titleColor = "#1b8744";
-            }
-            case ERROR -> {
-                toast.getStyleClass().add("toast-error");
-                icon = new FontIcon(Feather.ALERT_OCTAGON);
-                icon.setIconColor(javafx.scene.paint.Color.web("#ba1a1a"));
-                defaultTitle = "Erreur";
-                titleColor = "#ba1a1a";
-            }
-            case WARNING -> {
-                toast.getStyleClass().add("toast-warning");
-                icon = new FontIcon(Feather.ALERT_TRIANGLE);
-                icon.setIconColor(javafx.scene.paint.Color.web("#d97706"));
-                defaultTitle = "Attention";
-                titleColor = "#b45309";
-            }
-            default -> {
-                toast.getStyleClass().add("toast-info");
-                icon = new FontIcon(Feather.INFO);
-                icon.setIconColor(javafx.scene.paint.Color.web("#004faa"));
-                defaultTitle = "Information";
-                titleColor = "#004faa";
-            }
-        }
+        toast.getStyleClass().add(visual.styleClass());
+        FontIcon icon = new FontIcon(visual.feather());
+        icon.setIconColor(javafx.scene.paint.Color.web(visual.iconColor()));
         icon.setIconSize(20);
+        String defaultTitle = visual.defaultTitle();
+        String titleColor = visual.titleColor();
 
         VBox textContainer = new VBox(2);
         HBox.setHgrow(textContainer, Priority.ALWAYS);
@@ -693,24 +627,19 @@ public class MainLayoutController implements Initializable, NotificationService.
         FadeTransition fadeOut = new FadeTransition(Duration.millis(250), toast);
         fadeOut.setFromValue(1.0);
         fadeOut.setToValue(0.0);
-        fadeOut.setOnFinished(e -> container.getChildren().remove(toast));
+        fadeOut.setOnFinished(_ -> container.getChildren().remove(toast));
 
         SequentialTransition seq = new SequentialTransition(fadeIn, pause, fadeOut);
 
-        btnClose.setOnAction(e -> {
+        btnClose.setOnAction(_ -> {
             seq.stop();
             FadeTransition quickFade = new FadeTransition(Duration.millis(150), toast);
             quickFade.setFromValue(toast.getOpacity());
             quickFade.setToValue(0.0);
-            quickFade.setOnFinished(ev -> container.getChildren().remove(toast));
+            quickFade.setOnFinished(_ -> container.getChildren().remove(toast));
             quickFade.play();
         });
 
         seq.play();
-    }
-
-    @Override
-    public void showToast(String message, NotificationService.ToastType type) {
-        showToast(null, message, type);
     }
 }

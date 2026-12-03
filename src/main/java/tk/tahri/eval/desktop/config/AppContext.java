@@ -37,8 +37,6 @@ import tk.tahri.eval.desktop.ui.controllers.PdfViewerController;
 import tk.tahri.eval.desktop.ui.controllers.SettingsViewController;
 import tk.tahri.eval.desktop.ui.controllers.StudentsViewController;
 
-import javax.sql.DataSource;
-import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -49,9 +47,7 @@ public class AppContext implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(AppContext.class);
 
-    private final ObjectMapper objectMapper;
     private final DatabaseManager databaseManager;
-    private final AppPreferences appPreferences;
 
     private final GroupRepository groupRepository;
     private final EnrollmentRepository enrollmentRepository;
@@ -60,19 +56,14 @@ public class AppContext implements AutoCloseable {
     private final UncorrectedPageRepository uncorrectedPageRepository;
 
     private final ImageStorageService imageStorageService;
-    private final StudentExcelService studentExcelService;
-    private final QuestionExcelService questionExcelService;
-    private final NotificationService notificationService;
     private final CheckboxClassifier checkboxClassifier;
-    private final UncorrectedPageService uncorrectedPageService;
     private final EvaluationService evaluationService;
     private final GroupService groupService;
     private final GradeService gradeService;
     private final DocumentService documentService;
     private final DocumentProcessingService documentProcessingService;
-    private final BackupService backupService;
 
-    private final Map<Class<?>, Object> beans = new HashMap<>();
+    private final Map<Class<?>, Object> controllers;
 
     public static AppContext createDefault() {
         AppPaths.init();
@@ -87,11 +78,11 @@ public class AppContext implements AutoCloseable {
     public AppContext(DatabaseManager databaseManager) {
         long startNanos = System.nanoTime();
 
-        this.objectMapper = new ObjectMapper();
-        this.objectMapper.registerModule(new JavaTimeModule());
+        ObjectMapper objectMapper = new ObjectMapper();
+        objectMapper.registerModule(new JavaTimeModule());
 
         this.databaseManager = databaseManager;
-        this.appPreferences = new AppPreferences();
+        AppPreferences appPreferences = new AppPreferences();
 
         // Repositories JDBC
         this.groupRepository = new JdbcGroupRepository(databaseManager);
@@ -102,11 +93,11 @@ public class AppContext implements AutoCloseable {
 
         // Services métier
         this.imageStorageService = new ImageStorageService();
-        this.studentExcelService = new StudentExcelService();
-        this.questionExcelService = new QuestionExcelService();
-        this.notificationService = new NotificationService();
+        StudentExcelService studentExcelService = new StudentExcelService();
+        QuestionExcelService questionExcelService = new QuestionExcelService();
+        NotificationService notificationService = new NotificationService();
         this.checkboxClassifier = new CheckboxClassifier(AppPaths.getModelPath().toString());
-        this.uncorrectedPageService = new UncorrectedPageService(uncorrectedPageRepository);
+        UncorrectedPageService uncorrectedPageService = new UncorrectedPageService(uncorrectedPageRepository);
         this.evaluationService = new EvaluationService(
                 evaluationRepository, blueprintPaperAssessmentRepository, uncorrectedPageRepository, databaseManager);
         this.groupService = new GroupService(
@@ -116,7 +107,7 @@ public class AppContext implements AutoCloseable {
                 evaluationRepository, enrollmentRepository, groupRepository, blueprintPaperAssessmentRepository, gradeService);
         this.documentProcessingService = new DocumentProcessingService(
                 evaluationRepository, blueprintPaperAssessmentRepository, uncorrectedPageService, checkboxClassifier);
-        this.backupService = new BackupService(databaseManager, groupRepository, objectMapper);
+        BackupService backupService = new BackupService(databaseManager, groupRepository, objectMapper);
 
         // Contrôleurs UI (MainLayoutController instancié en premier : aucune dépendance circulaire)
         MainLayoutController mainLayoutController = new MainLayoutController(this, groupService, notificationService);
@@ -124,7 +115,7 @@ public class AppContext implements AutoCloseable {
         GroupsViewController groupsViewController = new GroupsViewController(
                 groupService, notificationService, mainLayoutController, imageStorageService);
         StudentsViewController studentsViewController = new StudentsViewController(
-                groupService, notificationService, mainLayoutController);
+                groupService, notificationService);
         EvaluationsViewController evaluationsViewController = new EvaluationsViewController(
                 groupService, evaluationService, documentService, notificationService, appPreferences, mainLayoutController);
         EvaluationBuilderController evaluationBuilderController = new EvaluationBuilderController(
@@ -135,55 +126,27 @@ public class AppContext implements AutoCloseable {
                 gradeService, notificationService, appPreferences, mainLayoutController);
         PdfViewerController pdfViewerController = new PdfViewerController(notificationService);
         SettingsViewController settingsViewController = new SettingsViewController(
-                mainLayoutController, appPreferences, notificationService, groupService, checkboxClassifier, backupService);
+                appPreferences, notificationService, groupService, checkboxClassifier, backupService);
 
-        // Enregistrement dans la table des composants
-        register(AppContext.class, this);
-        register(ObjectMapper.class, objectMapper);
-        register(DatabaseManager.class, databaseManager);
-        register(DataSource.class, databaseManager);
-        register(AppPreferences.class, appPreferences);
-
-        register(GroupRepository.class, groupRepository);
-        register(EnrollmentRepository.class, enrollmentRepository);
-        register(EvaluationRepository.class, evaluationRepository);
-        register(BlueprintPaperAssessmentRepository.class, blueprintPaperAssessmentRepository);
-        register(UncorrectedPageRepository.class, uncorrectedPageRepository);
-
-        register(ImageStorageService.class, imageStorageService);
-        register(StudentExcelService.class, studentExcelService);
-        register(QuestionExcelService.class, questionExcelService);
-        register(NotificationService.class, notificationService);
-        register(CheckboxClassifier.class, checkboxClassifier);
-        register(UncorrectedPageService.class, uncorrectedPageService);
-        register(EvaluationService.class, evaluationService);
-        register(GroupService.class, groupService);
-        register(GradeService.class, gradeService);
-        register(DocumentService.class, documentService);
-        register(DocumentProcessingService.class, documentProcessingService);
-        register(BackupService.class, backupService);
-
-        register(MainLayoutController.class, mainLayoutController);
-        register(GroupWorkspaceViewController.class, groupWorkspaceViewController);
-        register(GroupsViewController.class, groupsViewController);
-        register(StudentsViewController.class, studentsViewController);
-        register(EvaluationsViewController.class, evaluationsViewController);
-        register(EvaluationBuilderController.class, evaluationBuilderController);
-        register(CorrectionViewController.class, correctionViewController);
-        register(PdfViewerController.class, pdfViewerController);
-        register(SettingsViewController.class, settingsViewController);
+        this.controllers = Map.of(
+                MainLayoutController.class, mainLayoutController,
+                GroupWorkspaceViewController.class, groupWorkspaceViewController,
+                GroupsViewController.class, groupsViewController,
+                StudentsViewController.class, studentsViewController,
+                EvaluationsViewController.class, evaluationsViewController,
+                EvaluationBuilderController.class, evaluationBuilderController,
+                CorrectionViewController.class, correctionViewController,
+                PdfViewerController.class, pdfViewerController,
+                SettingsViewController.class, settingsViewController
+        );
 
         long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000;
         log.info("AppContext initialisé en {} ms", elapsedMs);
     }
 
-    private <T> void register(Class<T> type, T instance) {
-        beans.put(type, instance);
-    }
-
     @SuppressWarnings("unchecked")
     public <T> T getBean(Class<T> type) {
-        Object bean = beans.get(type);
+        Object bean = controllers.get(type);
         if (bean == null) {
             throw new IllegalArgumentException("Aucun composant enregistré pour le type : " + type.getName());
         }
@@ -191,40 +154,31 @@ public class AppContext implements AutoCloseable {
     }
 
     /**
-     * Précharge OpenCV et le modèle ONNX en arrière-plan sur un thread virtuel daemon,
+     * Précharge le modèle ONNX en arrière-plan sur un thread virtuel daemon,
      * après l'affichage de la fenêtre principale, afin de ne jamais bloquer le démarrage.
      */
     public void prewarmVisionAsync() {
         Thread.ofVirtual().name("EvalVisionPrewarm").start(() -> {
             try {
-                OpenCvConfig.ensureLoaded();
                 checkboxClassifier.ensureInitialized();
             } catch (Exception e) {
-                log.debug("Préchargement vision/IA reporté : {}", e.getMessage());
+                log.debug("Préchargement IA reporté : {}", e.getMessage());
             }
         });
     }
 
-    public ObjectMapper objectMapper() { return objectMapper; }
     public DatabaseManager databaseManager() { return databaseManager; }
-    public AppPreferences appPreferences() { return appPreferences; }
     public GroupRepository groupRepository() { return groupRepository; }
     public EnrollmentRepository enrollmentRepository() { return enrollmentRepository; }
     public EvaluationRepository evaluationRepository() { return evaluationRepository; }
     public BlueprintPaperAssessmentRepository blueprintPaperAssessmentRepository() { return blueprintPaperAssessmentRepository; }
     public UncorrectedPageRepository uncorrectedPageRepository() { return uncorrectedPageRepository; }
     public ImageStorageService imageStorageService() { return imageStorageService; }
-    public StudentExcelService studentExcelService() { return studentExcelService; }
-    public QuestionExcelService questionExcelService() { return questionExcelService; }
-    public NotificationService notificationService() { return notificationService; }
-    public CheckboxClassifier checkboxClassifier() { return checkboxClassifier; }
-    public UncorrectedPageService uncorrectedPageService() { return uncorrectedPageService; }
     public EvaluationService evaluationService() { return evaluationService; }
     public GroupService groupService() { return groupService; }
     public GradeService gradeService() { return gradeService; }
     public DocumentService documentService() { return documentService; }
     public DocumentProcessingService documentProcessingService() { return documentProcessingService; }
-    public BackupService backupService() { return backupService; }
 
     @Override
     public void close() {

@@ -10,7 +10,7 @@ Guide destiné aux agents d'IA et développeurs travaillant sur ce dépôt. Ce d
 L'application prend en charge tout le cycle de vie :
 1. **Conception des examens** (QCM à choix uniques/multiples, barème positif/négatif, mélange aléatoire des questions et options, recto/verso, export PDF avec repères de calage).
 2. **Gestion des groupes et étudiants** (import Excel, matricules, logos d'établissements).
-3. **Numérisation et traitement d'images** (alignement par homographie OpenCV, détection automatique des repères et cases).
+3. **Numérisation et traitement d'images** (alignement par homographie 100 % Java 27, détection automatique des repères et cases).
 4. **Classification OMR intelligente** (inférence ONNX Runtime locale pour la détection des cases cochées).
 5. **Notation et statistiques** (calcul instantané des scores, détection des réponses vides/fausses, consultation de la copie annotée).
 6. **Sauvegarde et restauration** (export/import complet de la base de données H2 et des fichiers médias dans un conteneur zip sécurisé avec manifest JSON).
@@ -21,12 +21,12 @@ L'application prend en charge tout le cycle de vie :
 
 | Composant | Technologie | Version | Rôle |
 |---|---|---|---|
-| **Langage** | Java (OpenJDK) | 27 | Virtual threads, `ScopedValue`, Flexible Constructor Bodies, Records, Pattern matching, Compact Object Headers |
+| **Langage** | Java (OpenJDK) | 27 | Virtual threads, `ScopedValue`, Flexible Constructor Bodies, Records, Sealed classes, Pattern matching (`switch` + `case null`), Unnamed variables (`_`), `Math.clamp()`, `SequencedCollection`, Compact Object Headers |
 | **Conteneur applicatif** | `AppContext` (Java pur) | — | Assemblage manuel sans réflexion (démarrage ~100 ms), zéro Spring Boot |
 | **Framework UI** | JavaFX + AtlantaFX | 27.0.1.1 / 2.0.1 | Interface graphique native (thème AtlantaFX Primer / Cupertino) |
 | **Icônes** | Ikonli (Feather) | 12.3.1 | Pack d'icônes vectorielles pour les boutons et indicateurs |
 | **Base de données** | H2 Database (JDBC pur) | 2.4.240 | Mode fichier autonome (`evaldb.mv.db`), `DatabaseManager` + `SchemaInitializer` |
-| **Vision par ordinateur** | OpenCV (OpenPnP) | 4.9.0-0 | Chargement paresseux (`OpenCvConfig.ensureLoaded()`), redressement, homographie |
+| **Vision par ordinateur** | Moteur interne Java 27 (`VisionOps` + `GrayImage`) + TwelveMonkeys WebP | 27 / 3.15.3 | Redressement par homographie, seuillages Otsu/adaptatif, détection de repères, support WebP Java pur |
 | **Inférence IA** | ONNX Runtime | 1.20.0 | Chargement paresseux (`eval_model.onnx`) pour classifier les cases à cocher |
 | **Génération PDF** | Apache PDFBox | 3.0.5 | Génération vectorielle des épreuves et rapports d'évaluation |
 | **Tableurs** | Apache POI | 5.4.0 | Import / Export des étudiants et questions depuis/vers Excel (.xlsx) |
@@ -64,16 +64,16 @@ L'application prend en charge tout le cycle de vie :
 L'arborescence des sources est située dans `src/main/java/tk/tahri/eval/desktop/` :
 
 ```
-├── config/                  Configuration globale, conteneur DI, version, chemins système, OpenCV
-│   ├── AppContext.java      Conteneur d'assemblage manuel (repositories, services, contrôleurs)
-│   ├── AppPaths.java        Résolution des dossiers OS (~/.local/share/evalstudio ou %APPDATA%)
-│   ├── AppPreferences.java  Stockage des préférences utilisateur (properties + ReentrantReadWriteLock)
-│   ├── AppVersion.java      Résolution dynamique de version (v0.2.0)
-│   └── OpenCvConfig.java    Chargement paresseux et thread-safe d'OpenCV (ReentrantLock)
+├── config/                  Configuration globale, conteneur DI, version, chemins système
+│   ├── AppContext.java      Conteneur d'assemblage manuel (table immuable des contrôleurs JavaFX)
+│   ├── AppPaths.java        Résolution des dossiers OS (~/.local/share/evalstudio ou %APPDATA%) + ReentrantLock
+│   ├── AppPreferences.java  Stockage atomique des préférences utilisateur (properties + ReentrantReadWriteLock)
+│   └── AppVersion.java      Résolution dynamique de version (v0.2.0)
 ├── db/                      Couche persistance H2 JDBC pur
 │   ├── DatabaseManager.java Pool H2 (DataSource/AutoCloseable) et transactions via ScopedValue<Connection>
 │   ├── SchemaInitializer.java DDL CREATE TABLE IF NOT EXISTS rétrocompatible
 │   └── jdbc/                Implémentations JDBC des 5 repositories
+├── exception/               Hiérarchie d'exceptions métier et PDF scellée (PdfGenerationException)
 ├── model/                   Modèles métier Java purs (Evaluation, Question, Answer, Group, Enrollment...)
 ├── repository/              Interfaces des repositories métier (Group, Enrollment, Evaluation)
 ├── service/                 Services métier applicatifs
@@ -82,15 +82,20 @@ L'arborescence des sources est située dans `src/main/java/tk/tahri/eval/desktop
 │   ├── QuestionExcelService.java Import/export Excel des banques de questions
 │   └── dto/                 DTOs de sauvegarde (BackupManifest)
 ├── document/                Moteur de traitement des documents et vision
-│   ├── reports/             Générateurs PDF (OneColumnAssessment, TwoColumnAssessment)
+│   ├── vision/              Moteur vision 2D 100 % Java 27 (GrayImage, VisionOps)
+│   ├── reports/             Générateurs PDF (AbstractAssessment scellé, OneColumnAssessment, TwoColumnAssessment, CorrectionReport)
 │   ├── services/            Pipeline OCR/OMR et notation
-│   │   ├── CheckboxClassifier.java  Inférence ONNX du modèle eval_model.onnx
+│   │   ├── CheckboxClassifier.java  Inférence ONNX (eval_model.onnx) protégée par ReentrantReadWriteLock
 │   │   ├── DocumentProcessingService.java Traitement des scans, calage et détection
-│   │   ├── DocumentService.java    Coordination de la génération PDF
+│   │   ├── DocumentService.java    Coordination de la génération PDF (try-with-resources)
 │   │   └── GradeService.java       Calcul des notes, pénalités et statistiques
-│   └── dto/                 DTOs de traitement et TaskProgressTracker (suivi fluide)
+│   └── dto/                 DTOs immuables (records) et TaskProgressTracker (suivi fluide)
 └── ui/                      Couche présentation JavaFX
-    ├── controllers/         Contrôleurs FXML (CorrectionViewController, EvaluationsViewController...)
+    ├── controllers/         Contrôleurs FXML singletons :
+    │   ├── GroupWorkspaceViewController.java  Espace groupe à 2 onglets (Étudiants & Inscriptions, Évaluations)
+    │   ├── EvaluationsViewController.java     Vue unifiée Évaluations (En cours de conception | Séparateur | Imprimés & Correction)
+    │   ├── EvaluationBuilderController.java   Concepteur d'examen plein écran (questions, barème, génération PDF)
+    │   └── CorrectionViewController.java      Tableau de bord plein écran de correction, KPIs, notes et analyse par question
     ├── util/                Composants réutilisables (TaskProgressDialog, ImageUploadBox, AppRestartUtils)
     └── NotificationService.java Système centralisé de notifications toast
 ```
@@ -104,10 +109,12 @@ Ressources (`src/main/resources/`) :
 
 ## 5. Invariants et règles de développement
 
-1. **Intégrité de JavaFX VirtualFlow** :
+1. **Intégrité de JavaFX VirtualFlow & Thread UI** :
    - Dans les `TableCell` ou `CellFactory`, ne jamais faire `getTableView().getItems().get(getIndex())` sans contrôle de bornes ; préférer `getTableRow().getItem()` ou vérifier `getIndex() < getTableView().getItems().size()`.
    - Vider la sélection du `TableView` (`getSelectionModel().clearSelection()`) avant de recharger une `ObservableList` via `setAll(...)` liée à une `SortedList` / `FilteredList` pour éviter l'apparition de lignes fantômes (*phantom rows*).
    - Toujours nettoyer le texte et le graphique (`setText(null); setGraphic(null);`) quand `empty || item == null`.
+   - Les contrôleurs JavaFX étant des singletons gérés par `AppContext`, éviter d'accumuler des listeners sur des `ObservableList` persistantes lors des appels répétés à `initialize(...)`.
+   - Déporter les opérations coûteuses (génération PDF, lecture/écriture disque, traitement OMR) sur des Virtual Threads (`Thread.startVirtualThread`) et réserver `Platform.runLater(...)` aux seules mises à jour de scène.
 
 2. **Base de données H2 & Fichiers de données** :
    - Les données de l'application résident dans le répertoire déterminé par `AppPaths.getDataDir()`.
@@ -129,9 +136,10 @@ Ressources (`src/main/resources/`) :
 
 5. **Concurrence, conventions Java 27 & propreté du code** :
    - Privilégier `ScopedValue` (plutôt que `ThreadLocal`) pour la propagation de contexte immuable (`DatabaseManager.txConnection`).
-   - Utiliser `Thread.ofVirtual()` pour les tâches d'arrière-plan orientées I/O (sauvegarde/restauration, préchauffage vision) et `ReentrantLock` / `ReentrantReadWriteLock` autour des accès fichiers ou natifs (OpenCV, ONNX) afin d'éviter le pinning des Virtual Threads.
-   - Conserver la terminologie unifiée `Group` (ne pas réintroduire d'alias hérités `Course`).
+   - Utiliser `Thread.ofVirtual()` / `Thread.startVirtualThread()` pour les tâches d'arrière-plan orientées I/O (sauvegarde/restauration, génération PDF, préchauffage vision) et `ReentrantLock` / `ReentrantReadWriteLock` autour des accès fichiers ou natifs (ONNX Runtime, préférences, initialisation des chemins) afin d'éviter le pinning des Virtual Threads.
+   - Exploiter les fonctionnalités idiomatiques de Java 27 : classes `sealed` (`PdfGenerationException`, `AbstractAssessment`), `record` (y compris records locaux), variables anonymes `_` (JEP 456) dans les lambdas et blocs `catch`, `switch` expressions avec `case null`, Flexible Constructor Bodies (JEP 513), `Math.clamp()`, `SequencedCollection` (`getFirst()` / `getLast()`), et Text Blocks.
+   - Conserver la terminologie unifiée `Group` (dans le code Java et les `fx:id` FXML ; ne pas réintroduire d'alias hérités `Course`).
 
 6. **Packaging multi-OS & tests automatisés** :
    - Le packaging natif (`jpackage` JDK 27 + `maven-shade-plugin`) cible Linux (`.deb`, `.rpm`, `app-image`, `.jar`), Windows (`.msi`, `.zip`) et macOS ARM64 / Intel (`.dmg`, `.tar.gz`) via `package-native.sh`, `package-native.ps1` et `.github/workflows/release.yml`.
-   - Veiller à ce que l'ensemble des 29 tests JUnit passent avant tout commit (`./mvnw test`).
+   - Veiller à ce que l'ensemble des 34 tests JUnit passent avant tout commit (`./mvnw test`).

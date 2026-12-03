@@ -5,6 +5,7 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDType0Font;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,7 +38,9 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 public class DocumentService {
@@ -64,7 +67,7 @@ public class DocumentService {
         this.uploadDirPath = AppPaths.getUploadDir().toString();
     }
 
-    public Path evaluationDir(String evaluationId) {
+    private Path evaluationDir(String evaluationId) {
         return Path.of(uploadDirPath, "evaluations", evaluationId);
     }
 
@@ -93,10 +96,6 @@ public class DocumentService {
         return new EvaluationData(evaluation, group);
     }
 
-    public File generateEvaluation(String groupId, String evaluationId) throws Exception {
-        return generateEvaluation(groupId, evaluationId, (Consumer<TaskProgress>) null);
-    }
-
     public File generateEvaluation(String groupId, String evaluationId, Consumer<TaskProgress> progressConsumer) throws Exception {
         TaskProgressTracker tracker = progressConsumer != null ? new TaskProgressTracker(progressConsumer) : null;
         return generateEvaluation(groupId, evaluationId, tracker);
@@ -119,13 +118,12 @@ public class DocumentService {
             tracker.setStage("Phase 1/2 : Rendu des sujets avec codes-barres", total, 0.0, 0.85);
         }
 
-        final var document = new PDDocument();
-        final var font = loadFont(document);
-        final var sharedAssessmentData = new SharedAssessmentData(document, false, data.evaluation(), data.group(), font);
-
         var blueprintAssessments = new ArrayList<BlueprintPaperAssessment>();
         var pdfBytes = new ByteArrayOutputStream();
-        try {
+        try (var document = new PDDocument()) {
+            final var font = loadFont(document);
+            final var sharedAssessmentData = new SharedAssessmentData(document, false, data.evaluation(), data.group(), font);
+
             int current = 0;
             for (var enrollment : enrollments) {
                 if (Thread.currentThread().isInterrupted()) {
@@ -135,20 +133,16 @@ public class DocumentService {
                 var student = new AssessmentStudent(
                         enrollment.getId(), enrollment.getFirstName(), enrollment.getLastName(), enrollment.getMatriculation());
 
-                if (data.evaluation().columnCount() == 2) {
-                    var assessmentPages = new TwoColumnAssessment(sharedAssessmentData, student);
-                    assessmentPages.addPagesToDocument();
-                    blueprintAssessments.add(assessmentPages.getBlueprintAssessment());
-                } else {
-                    var assessmentPages = new OneColumnAssessment(sharedAssessmentData, student);
-                    assessmentPages.addPagesToDocument();
-                    blueprintAssessments.add(assessmentPages.getBlueprintAssessment());
-                }
+                var assessmentPages = data.evaluation().columnCount() == 2
+                        ? new TwoColumnAssessment(sharedAssessmentData, student)
+                        : new OneColumnAssessment(sharedAssessmentData, student);
+                assessmentPages.addPagesToDocument();
+                blueprintAssessments.add(assessmentPages.getBlueprintAssessment());
 
                 if (tracker != null) {
-                    String studentName = (enrollment.getLastName() != null ? enrollment.getLastName() : "") + " " +
-                            (enrollment.getFirstName() != null ? enrollment.getFirstName() : "");
-                    tracker.updateStep(current, "Sujet " + current + " / " + total + " : " + studentName.trim());
+                    String studentName = (Objects.requireNonNullElse(enrollment.getLastName(), "") + " " +
+                            Objects.requireNonNullElse(enrollment.getFirstName(), "")).trim();
+                    tracker.updateStep(current, "Sujet " + current + " / " + total + " : " + studentName);
                 }
             }
 
@@ -157,8 +151,6 @@ public class DocumentService {
                 tracker.updateStep(1, "Compression et écriture du PDF sur disque...");
             }
             document.save(pdfBytes);
-        } finally {
-            document.close();
         }
 
         var root = evaluationDir(evaluationId);
@@ -192,26 +184,23 @@ public class DocumentService {
         if (enrollments.isEmpty()) {
             student = new AssessmentStudent("0", "Exemple", "Étudiant", "ETU001");
         } else {
-            java.util.Collections.shuffle(enrollments);
+            Collections.shuffle(enrollments);
             var enrollment = enrollments.getFirst();
             student = new AssessmentStudent(enrollment.getId(), enrollment.getFirstName(), enrollment.getLastName(), enrollment.getMatriculation());
         }
 
-        final var document = new PDDocument();
-        final var font = loadFont(document);
-        final var sharedAssessmentData = new SharedAssessmentData(document, true, data.evaluation(), data.group(), font);
+        try (var document = new PDDocument()) {
+            final var font = loadFont(document);
+            final var sharedAssessmentData = new SharedAssessmentData(document, true, data.evaluation(), data.group(), font);
 
-        try {
-            if (data.evaluation().columnCount() == 2) {
-                new TwoColumnAssessment(sharedAssessmentData, student).addPagesToDocument();
-            } else {
-                new OneColumnAssessment(sharedAssessmentData, student).addPagesToDocument();
-            }
+            var assessmentPages = data.evaluation().columnCount() == 2
+                    ? new TwoColumnAssessment(sharedAssessmentData, student)
+                    : new OneColumnAssessment(sharedAssessmentData, student);
+            assessmentPages.addPagesToDocument();
+
             var byteArrayOutputStream = new ByteArrayOutputStream();
             document.save(byteArrayOutputStream);
             return byteArrayOutputStream.toByteArray();
-        } finally {
-            document.close();
         }
     }
 
@@ -256,15 +245,14 @@ public class DocumentService {
             throw new NotFoundException("Le répertoire des copies corrigées n'existe pas. Veuillez d'abord lancer la correction optique.");
         }
 
-        final var document = new PDDocument();
-        try {
+        try (var document = new PDDocument()) {
             for (var imageName : imageNames) {
                 var file = root.resolve(imageName).toFile();
                 if (file.exists()) {
                     var page = new PDPage(PDRectangle.A4);
                     document.addPage(page);
                     try (var canvas = new PDPageContentStream(document, page)) {
-                        var pdImageXObject = org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject.createFromFileByExtension(file, document);
+                        var pdImageXObject = PDImageXObject.createFromFileByExtension(file, document);
                         canvas.drawImage(pdImageXObject, 0, 0, PDRectangle.A4.getWidth(), PDRectangle.A4.getHeight());
                     }
                 }
@@ -275,27 +263,21 @@ public class DocumentService {
             var byteArrayOutputStream = new ByteArrayOutputStream();
             document.save(byteArrayOutputStream);
             return byteArrayOutputStream.toByteArray();
-        } finally {
-            document.close();
         }
     }
 
-    public byte[] generatePDFCorrectionReport(String groupId, String evaluationId) throws Exception {
+    public byte[] generatePDFCorrectionReport(String groupId, String evaluationId) throws IOException {
         EvaluationData data = loadEvaluationData(groupId, evaluationId);
         List<StudentDetails> studentDetailsList = gradeService.findStudentDetails(groupId, evaluationId);
 
-        final var document = new PDDocument();
-        final var font = loadFont(document);
-
-        try {
+        try (var document = new PDDocument()) {
+            final var font = loadFont(document);
             final var report = new CorrectionReport(data.evaluation(), data.group(), studentDetailsList, document, font);
             report.process();
 
             var byteArrayOutputStream = new ByteArrayOutputStream();
             document.save(byteArrayOutputStream);
             return byteArrayOutputStream.toByteArray();
-        } finally {
-            document.close();
         }
     }
 
@@ -319,7 +301,7 @@ public class DocumentService {
             int i = 1;
             for (var student : studentDetailsList) {
                 row = sheet.createRow(i);
-                row.createCell(0).setCellValue(student.matriculation() == null ? "" : student.matriculation());
+                row.createCell(0).setCellValue(Objects.requireNonNullElse(student.matriculation(), ""));
                 row.createCell(1).setCellValue(student.lastName());
                 row.createCell(2).setCellValue(student.firstName());
                 row.createCell(3).setCellValue(student.score());
@@ -350,7 +332,7 @@ public class DocumentService {
                 }
             }
 
-            try (var fos = new java.io.FileOutputStream(targetFile)) {
+            try (var fos = Files.newOutputStream(targetFile.toPath())) {
                 workbook.write(fos);
             }
         }

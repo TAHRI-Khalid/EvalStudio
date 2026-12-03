@@ -37,12 +37,6 @@ public class BlueprintPaperAssessment {
         }
     }
 
-    public void initialisation() {
-        for (var blueprintPage : this.blueprintPages) {
-            blueprintPage.initialisation();
-        }
-    }
-
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
     public String getGroupId() { return groupId; }

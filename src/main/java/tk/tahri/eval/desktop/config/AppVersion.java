@@ -19,7 +19,7 @@ public final class AppVersion {
     private AppVersion() {}
 
     /**
-     * Retourne la version de l'application préfixée par 'v' (ex: "v0.1.5").
+     * Retourne la version de l'application préfixée par 'v' (ex: "v0.2.0").
      */
     public static String getVersion() {
         if (cachedVersion != null) {
@@ -45,33 +45,33 @@ public final class AppVersion {
         }
 
         // 2. Essai via pom.properties généré par Maven
-        try (InputStream is = AppVersion.class.getResourceAsStream("/META-INF/maven/tk.tahri/eval_desktop/pom.properties")) {
-            if (is != null) {
-                Properties props = new Properties();
-                props.load(is);
-                String v = props.getProperty("version");
-                if (v != null && !v.isBlank()) {
-                    return v.trim();
-                }
-            }
-        } catch (Exception ex) {
-            log.debug("Impossible de lire pom.properties : {}", ex.getMessage());
+        String fromPom = readPropertyFromResource("/META-INF/maven/tk.tahri/eval_desktop/pom.properties", "version");
+        if (fromPom != null) {
+            return fromPom;
         }
 
         // 3. Essai via application.properties (filtré par Maven)
-        try (InputStream is = AppVersion.class.getResourceAsStream("/application.properties")) {
+        String fromAppProps = readPropertyFromResource("/application.properties", "app.version");
+        if (fromAppProps != null) {
+            return fromAppProps;
+        }
+
+        return DEFAULT_FALLBACK_VERSION;
+    }
+
+    private static String readPropertyFromResource(String resourcePath, String key) {
+        try (InputStream is = AppVersion.class.getResourceAsStream(resourcePath)) {
             if (is != null) {
                 Properties props = new Properties();
                 props.load(is);
-                String v = props.getProperty("app.version");
+                String v = props.getProperty(key);
                 if (v != null && !v.isBlank() && !v.contains("@")) {
                     return v.trim();
                 }
             }
         } catch (Exception ex) {
-            log.debug("Impossible de lire app.version depuis application.properties : {}", ex.getMessage());
+            log.debug("Impossible de lire {} depuis {} : {}", key, resourcePath, ex.getMessage());
         }
-
-        return DEFAULT_FALLBACK_VERSION;
+        return null;
     }
 }

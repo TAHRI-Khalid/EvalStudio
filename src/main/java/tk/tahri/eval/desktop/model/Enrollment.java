@@ -55,10 +55,6 @@ public class Enrollment {
         this.groupId = groupId;
     }
 
-    public String groupId() {
-        return groupId;
-    }
-
     public String getFirstName() {
         return firstName;
     }
@@ -88,7 +84,7 @@ public class Enrollment {
     }
 
     public void setRole(GroupRole role) {
-        this.role = role;
+        this.role = role != null ? role : GroupRole.STUDENT;
     }
 
     public Instant getEnrolledAt() {
@@ -108,6 +104,6 @@ public class Enrollment {
     }
 
     public String fullName() {
-        return (firstName != null ? firstName : "") + " " + (lastName != null ? lastName : "");
+        return ((firstName != null ? firstName : "") + " " + (lastName != null ? lastName : "")).trim();
     }
 }

@@ -4,17 +4,17 @@ import ai.onnxruntime.OnnxTensor;
 import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtException;
 import ai.onnxruntime.OrtSession;
-import org.opencv.core.Mat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import tk.tahri.eval.desktop.config.AppPaths;
+import tk.tahri.eval.desktop.document.vision.GrayImage;
 
 import java.nio.FloatBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collections;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.Map;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 public class CheckboxClassifier implements AutoCloseable {
 
@@ -24,13 +24,9 @@ public class CheckboxClassifier implements AutoCloseable {
     private static final int PIXELS_PER_CROP = CROP_SIZE * CROP_SIZE;
 
     private final String modelPath;
-    private final ReentrantLock lifecycleLock = new ReentrantLock();
+    private final ReentrantReadWriteLock lifecycleLock = new ReentrantReadWriteLock();
     private volatile OrtEnvironment env;
     private volatile OrtSession session;
-
-    public CheckboxClassifier() {
-        this(AppPaths.getModelPath().toString());
-    }
 
     public CheckboxClassifier(String modelPath) {
         this.modelPath = modelPath;
@@ -42,8 +38,8 @@ public class CheckboxClassifier implements AutoCloseable {
         }
     }
 
-    public void init() {
-        lifecycleLock.lock();
+    private void init() {
+        lifecycleLock.writeLock().lock();
         try {
             if (session != null && env != null) {
                 return;
@@ -56,7 +52,7 @@ public class CheckboxClassifier implements AutoCloseable {
                             if (path.getParent() != null) {
                                 Files.createDirectories(path.getParent());
                             }
-                            Files.copy(in, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                            Files.copy(in, path, StandardCopyOption.REPLACE_EXISTING);
                             log.info("Modèle ONNX extrait depuis le classpath vers : {}", path.toAbsolutePath());
                         }
                     } catch (Exception ex) {
@@ -83,62 +79,65 @@ public class CheckboxClassifier implements AutoCloseable {
                 log.error("Échec de l'initialisation de la session ONNX Runtime pour le modèle : {}", modelPath, e);
             }
         } finally {
-            lifecycleLock.unlock();
+            lifecycleLock.writeLock().unlock();
         }
     }
 
-    public int[] predictClasses(List<Mat> crops) {
+    public int[] predictClasses(List<GrayImage> crops) {
         if (crops == null || crops.isEmpty()) {
             return new int[0];
         }
 
         ensureInitialized();
-        if (session == null || env == null) {
-            throw new IllegalStateException("La session ONNX Runtime n'est pas initialisée");
-        }
 
         int batchSize = crops.size();
         FloatBuffer buffer = FloatBuffer.allocate(batchSize * PIXELS_PER_CROP);
-        byte[] rowBytes = new byte[CROP_SIZE];
 
-        for (Mat crop : crops) {
-            if (crop.rows() != CROP_SIZE || crop.cols() != CROP_SIZE) {
-                throw new IllegalArgumentException("Taille attendue du crop : " + CROP_SIZE + "x" + CROP_SIZE + ", obtenu : " + crop.cols() + "x" + crop.rows());
+        for (GrayImage crop : crops) {
+            if (crop.height() != CROP_SIZE || crop.width() != CROP_SIZE) {
+                throw new IllegalArgumentException("Taille attendue du crop : " + CROP_SIZE + "x" + CROP_SIZE
+                        + ", obtenu : " + crop.width() + "x" + crop.height());
             }
-            for (int r = 0; r < CROP_SIZE; r++) {
-                crop.get(r, 0, rowBytes);
-                for (int c = 0; c < CROP_SIZE; c++) {
-                    float normalized = ((rowBytes[c] & 0xFF) - 127.5f) / 127.5f;
-                    buffer.put(normalized);
-                }
+            byte[] pixels = crop.pixels();
+            for (int i = 0; i < PIXELS_PER_CROP; i++) {
+                float normalized = ((pixels[i] & 0xFF) - 127.5f) / 127.5f;
+                buffer.put(normalized);
             }
         }
         buffer.flip();
 
         long[] shape = new long[]{batchSize, 1, CROP_SIZE, CROP_SIZE};
-        try (var tensor = OnnxTensor.createTensor(env, buffer, shape);
-             var result = session.run(Collections.singletonMap("input", tensor))) {
-
-            float[][] outputs = (float[][]) result.get(0).getValue();
-            int[] predictions = new int[batchSize];
-
-            for (int i = 0; i < batchSize; i++) {
-                float[] logits = outputs[i];
-                int maxIdx = 0;
-                float maxVal = logits[0];
-                for (int j = 1; j < logits.length; j++) {
-                    if (logits[j] > maxVal) {
-                        maxVal = logits[j];
-                        maxIdx = j;
-                    }
-                }
-                predictions[i] = maxIdx;
+        lifecycleLock.readLock().lock();
+        try {
+            if (session == null || env == null) {
+                throw new IllegalStateException("La session ONNX Runtime n'est pas initialisée");
             }
+            try (var tensor = OnnxTensor.createTensor(env, buffer, shape);
+                 var result = session.run(Map.of("input", tensor))) {
 
-            return predictions;
-        } catch (OrtException e) {
-            log.error("Erreur d'inférence ONNX Runtime", e);
-            throw new RuntimeException("Inférence échouée", e);
+                float[][] outputs = (float[][]) result.get(0).getValue();
+                int[] predictions = new int[batchSize];
+
+                for (int i = 0; i < batchSize; i++) {
+                    float[] logits = outputs[i];
+                    int maxIdx = 0;
+                    float maxVal = logits[0];
+                    for (int j = 1; j < logits.length; j++) {
+                        if (logits[j] > maxVal) {
+                            maxVal = logits[j];
+                            maxIdx = j;
+                        }
+                    }
+                    predictions[i] = maxIdx;
+                }
+
+                return predictions;
+            } catch (OrtException e) {
+                log.error("Erreur d'inférence ONNX Runtime", e);
+                throw new RuntimeException("Inférence échouée", e);
+            }
+        } finally {
+            lifecycleLock.readLock().unlock();
         }
     }
 
@@ -150,13 +149,9 @@ public class CheckboxClassifier implements AutoCloseable {
         return session != null;
     }
 
-    public String getModelPath() {
-        return modelPath;
-    }
-
     @Override
     public void close() {
-        lifecycleLock.lock();
+        lifecycleLock.writeLock().lock();
         try {
             if (session != null) {
                 try {
@@ -172,7 +167,7 @@ public class CheckboxClassifier implements AutoCloseable {
             }
             log.info("Ressources ONNX Runtime libérées");
         } finally {
-            lifecycleLock.unlock();
+            lifecycleLock.writeLock().unlock();
         }
     }
 }

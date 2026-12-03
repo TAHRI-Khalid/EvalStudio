@@ -84,7 +84,6 @@ public class EvaluationBuilderController implements Initializable {
     @FXML private Button btnExportExcel;
     @FXML private Button btnPreviewDraft;
     @FXML private Button btnGeneratePdf;
-    @FXML private Button btnBack;
 
     @FXML private VBox progressBox;
     @FXML private ProgressBar progressBar;
@@ -101,6 +100,7 @@ public class EvaluationBuilderController implements Initializable {
 
     private Evaluation currentEvaluation;
     private final ObservableList<Question> questionsList = FXCollections.observableArrayList();
+    private final javafx.collections.ListChangeListener<Question> questionsListListener = _ -> recalculateTotalPoints();
     private final javafx.animation.PauseTransition autoSaveDebounce = new javafx.animation.PauseTransition(javafx.util.Duration.millis(400));
     private boolean isUpdatingUi = false;
 
@@ -124,7 +124,7 @@ public class EvaluationBuilderController implements Initializable {
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
-        autoSaveDebounce.setOnFinished(e -> saveEvaluationData());
+        autoSaveDebounce.setOnFinished(_ -> saveEvaluationData());
         setupIcons();
         setupSpinners();
         setupListView();
@@ -147,7 +147,6 @@ public class EvaluationBuilderController implements Initializable {
         }
         if (btnPreviewDraft != null) btnPreviewDraft.setGraphic(new FontIcon(Feather.EYE));
         if (btnGeneratePdf != null) btnGeneratePdf.setGraphic(new FontIcon(Feather.FILE_TEXT));
-        if (btnBack != null) btnBack.setGraphic(new FontIcon(Feather.ARROW_LEFT));
     }
 
     private void setupSpinners() {
@@ -336,9 +335,8 @@ public class EvaluationBuilderController implements Initializable {
             }
         });
 
-        questionsList.addListener((javafx.collections.ListChangeListener<Question>) c -> {
-            recalculateTotalPoints();
-        });
+        questionsList.removeListener(questionsListListener);
+        questionsList.addListener(questionsListListener);
     }
 
     private Double tryParseDouble(String text) {
@@ -347,7 +345,7 @@ public class EvaluationBuilderController implements Initializable {
             double val = Double.parseDouble(text.trim().replace(',', '.'));
             if (Double.isNaN(val) || Double.isInfinite(val)) return null;
             return val;
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return null;
         }
     }
@@ -493,10 +491,11 @@ public class EvaluationBuilderController implements Initializable {
 
     public void loadEvaluation(String evaluationId) {
         this.currentEvaluation = evaluationService.getEvaluation(evaluationId);
-        if (currentEvaluation != null) {
-            mainLayoutController.setActiveEvaluation(currentEvaluation);
+        if (currentEvaluation == null) {
+            return;
         }
-        boolean isLocked = currentEvaluation != null && currentEvaluation.getState() != EvaluationState.CONCEPTION;
+        mainLayoutController.setActiveEvaluation(currentEvaluation);
+        boolean isLocked = currentEvaluation.getState() != EvaluationState.CONCEPTION;
         if (isLocked) {
             lblTitle.setText("Concepteur d'Évaluation : " + currentEvaluation.getDesignation() + " [Lecture Seule]");
             if (lockedBanner != null) {
@@ -675,19 +674,6 @@ public class EvaluationBuilderController implements Initializable {
             return false;
         }
         return true;
-    }
-
-    @FXML
-    public void onSave() {
-        if (currentEvaluation != null && currentEvaluation.getState() != EvaluationState.CONCEPTION) {
-            notificationService.showWarning("Modification impossible", "Cette évaluation est verrouillée (statut " + currentEvaluation.getState() + ") et ne peut plus être modifiée.");
-            return;
-        }
-        if (!validateScoresAndNotify()) {
-            return;
-        }
-        flushAutoSave();
-        saveEvaluationData();
     }
 
     @FXML
@@ -1412,17 +1398,5 @@ public class EvaluationBuilderController implements Initializable {
         });
 
         Thread.startVirtualThread(task);
-    }
-
-    @FXML
-    public void onBack() {
-        flushAutoSave();
-        if (mainLayoutController != null) {
-            mainLayoutController.navigateBack();
-        } else {
-            if (currentEvaluation != null && currentEvaluation.getGroupId() != null) {
-                // Fallback
-            }
-        }
     }
 }

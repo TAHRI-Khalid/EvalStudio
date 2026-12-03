@@ -25,6 +25,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public abstract class Document {
@@ -41,10 +42,11 @@ public abstract class Document {
     }
 
     public PDPageContentStream addPageToTheDocument(boolean displayMarks, boolean draft) {
+        PDPageContentStream canvas = null;
         try {
             var page = new PDPage(pdRectangle);
             this.document.addPage(page);
-            var canvas = new PDPageContentStream(this.document, page);
+            canvas = new PDPageContentStream(this.document, page);
             if (displayMarks) addPageMarks(canvas, pdRectangle);
 
             if (draft) {
@@ -61,7 +63,14 @@ public abstract class Document {
             }
             return canvas;
         } catch (IOException e) {
-            throw new AddPageToDocumentException();
+            if (canvas != null) {
+                try {
+                    canvas.close();
+                } catch (IOException closeEx) {
+                    e.addSuppressed(closeEx);
+                }
+            }
+            throw new AddPageToDocumentException(e);
         }
     }
 
@@ -128,7 +137,7 @@ public abstract class Document {
             float y = Setting.margin - (37f / 2f);
             canvas.drawImage(barcodeImage, Setting.margin * 2, y, 142, 37);
         } catch (Exception e) {
-            throw new WriteBarcodeException(barcodeText);
+            throw new WriteBarcodeException(barcodeText, e);
         }
     }
 
@@ -172,13 +181,16 @@ public abstract class Document {
     }
 
     private String getPrintableString(String input, PDFont font) {
-        StringBuilder sb = new StringBuilder();
+        if (input == null || input.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(input.length());
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
             try {
                 font.encode(String.valueOf(c));
                 sb.append(c);
-            } catch (IllegalArgumentException | IOException e) {
+            } catch (IllegalArgumentException | IOException _) {
                 sb.append('?');
             }
         }
@@ -194,30 +206,13 @@ public abstract class Document {
     }
 
     private float image(PDPageContentStream canvas, PDImageXObject image, Place place, float maxHeight, boolean sideEffect) throws IOException {
-        if (image == null) {
+        if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) {
             return 0f;
         }
         final float maxWidth = place.width();
-        var width = (float) image.getWidth();
-        var height = (float) image.getHeight();
-
-        if (image.getHeight() > maxHeight) {
-            height = maxHeight;
-            width = image.getWidth() * maxHeight / image.getHeight();
-            if (width > maxWidth) {
-                width = maxWidth;
-                height = image.getHeight() * maxWidth / image.getWidth();
-            }
-        }
-
-        if (image.getWidth() > maxWidth) {
-            width = maxWidth;
-            height = image.getHeight() * maxWidth / image.getWidth();
-            if (height > maxHeight) {
-                height = maxHeight;
-                width = image.getWidth() * maxHeight / image.getHeight();
-            }
-        }
+        float scale = Math.min(1f, Math.min(maxWidth / image.getWidth(), maxHeight / image.getHeight()));
+        float width = image.getWidth() * scale;
+        float height = image.getHeight() * scale;
 
         if (sideEffect) {
             canvas.drawImage(image, place.x() + (place.width() / 2f) - (width / 2f), place.y() - height, width, height);
@@ -237,7 +232,7 @@ public abstract class Document {
                     addBarcodeImage(pageCanvas, barcode);
                 }
             } catch (IOException | WriteBarcodeException e) {
-                throw new WritePageNumberException(barcode);
+                throw new WritePageNumberException(barcode, e);
             }
         }
     }
@@ -262,13 +257,13 @@ public abstract class Document {
                 }
                 // 2. Recherche alternative dans les dossiers de logos et questions
                 if (targetFile == null) {
-                    Path[] candidates = new Path[]{
+                    var candidates = List.of(
                             ImageStorageService.ImageFolder.GROUP_LOGOS.dirSm().resolve(fileName),
                             ImageStorageService.ImageFolder.GROUP_LOGOS.dirXm().resolve(fileName),
                             ImageStorageService.ImageFolder.COURSE_LOGOS.dirSm().resolve(fileName),
                             ImageStorageService.ImageFolder.COURSE_LOGOS.dirXm().resolve(fileName),
                             ImageStorageService.ImageFolder.QUESTION_IMAGES.dirSm().resolve(fileName)
-                    };
+                    );
                     for (Path c : candidates) {
                         File candidateFile = c.toFile();
                         if (candidateFile.exists() && candidateFile.canRead()) {

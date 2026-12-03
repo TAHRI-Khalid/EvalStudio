@@ -179,7 +179,7 @@ public class EvalDesktopIntegrationTest {
             evaluationService.saveEvaluation(printedEval);
         }, "La sauvegarde directe d'une évaluation PRINTED doit lever InvalidEvaluationStateException");
 
-        // 8. Test de la correction optique (OMR + OpenCV + ZXing + ONNX + suppression pages non corrigées)
+        // 8. Test de la correction optique (OMR + Vision Java pur + ZXing + ONNX + suppression pages non corrigées)
         var scanResult = documentProcessingService.processScanFile(group.getId(), reloadedEval.getId(), generatedPdf, null, null);
         assertNotNull(scanResult, "Le résultat du scan ne doit pas être null");
         assertTrue(scanResult.totalPages() >= 2, "Le fichier scan doit contenir au moins 2 pages");

@@ -7,7 +7,6 @@ import javafx.fxml.Initializable;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
-import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import org.apache.pdfbox.Loader;
@@ -18,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tk.tahri.eval.desktop.ui.NotificationService;
 import tk.tahri.eval.desktop.ui.util.DesktopFileViewer;
+import tk.tahri.eval.desktop.ui.util.ImageUtils;
 
 import java.awt.Desktop;
 import java.awt.image.BufferedImage;
@@ -34,22 +34,11 @@ public class PdfViewerController implements Initializable {
 
     private static final Logger log = LoggerFactory.getLogger(PdfViewerController.class);
 
-    @FXML private Button btnBack;
     @FXML private Label lblTitle;
     @FXML private Label lblSubtitle;
-    @FXML private Button btnExport;
-    @FXML private Button btnPrint;
-    @FXML private Button btnExternalViewer;
-
-    @FXML private Button btnZoomOut;
     @FXML private Label lblZoom;
-    @FXML private Button btnZoomIn;
-    @FXML private Button btnActualSize;
-    @FXML private Button btnFitWidth;
-    @FXML private Button btnRotate;
 
     @FXML private ScrollPane pdfScrollPane;
-    @FXML private StackPane imageContainer;
     @FXML private VBox pagesContainer;
     @FXML private ProgressIndicator loadingIndicator;
 
@@ -57,12 +46,9 @@ public class PdfViewerController implements Initializable {
     private final List<ImageView> pageImageViews = new ArrayList<>();
 
     private File currentPdfFile;
-    private PDDocument pdDocument;
-    private PDFRenderer pdfRenderer;
-    private int totalPages = 0;
+    private volatile PDDocument pdDocument;
     private double zoomFactor = 1.0;
     private int rotationDegrees = 0;
-    private Runnable backAction;
 
     public PdfViewerController(NotificationService notificationService) {
         this.notificationService = notificationService;
@@ -87,7 +73,6 @@ public class PdfViewerController implements Initializable {
 
     public void loadFile(File pdfFile, String title, Runnable backAction) {
         this.currentPdfFile = pdfFile;
-        this.backAction = backAction;
 
         closeCurrentDocument();
         zoomFactor = 1.0;
@@ -120,12 +105,19 @@ public class PdfViewerController implements Initializable {
                 PDFRenderer renderer = new PDFRenderer(doc);
 
                 Platform.runLater(() -> {
+                    if (this.currentPdfFile != pdfFile) {
+                        try {
+                            doc.close();
+                        } catch (IOException _) {
+                            // Document obsolète fermé
+                        }
+                        return;
+                    }
+                    closeCurrentDocument();
                     this.pdDocument = doc;
-                    this.pdfRenderer = renderer;
-                    this.totalPages = pages;
 
                     if (lblSubtitle != null) {
-                        lblSubtitle.setText(pdfFile.getName() + " • " + pages + " page(s) • " + formatFileSize(pdfFile.length()));
+                        lblSubtitle.setText(pdfFile.getName() + " • " + pages + " page(s) • " + ImageUtils.formatFileSize(pdfFile.length()));
                     }
                     updateZoomLabel();
 
@@ -251,7 +243,7 @@ public class PdfViewerController implements Initializable {
             if (firstImg != null && firstImg.getWidth() > 0) {
                 double viewportWidth = pdfScrollPane.getViewportBounds().getWidth() - 48;
                 if (viewportWidth > 150) {
-                    zoomFactor = Math.max(0.3, Math.min(viewportWidth / firstImg.getWidth(), 3.5));
+                    zoomFactor = Math.clamp(viewportWidth / firstImg.getWidth(), 0.3, 3.5);
                     applyZoomAndRotation();
                 }
             }
@@ -309,21 +301,15 @@ public class PdfViewerController implements Initializable {
         }
     }
 
-    @FXML
-    public void onBack() {
-        closeCurrentDocument();
-        if (backAction != null) {
-            backAction.run();
-        }
-    }
-
     public void closeCurrentDocument() {
-        if (pdDocument != null) {
+        PDDocument docToClose = this.pdDocument;
+        this.pdDocument = null;
+        if (docToClose != null) {
             try {
-                pdDocument.close();
-            } catch (IOException ignored) {}
-            pdDocument = null;
-            pdfRenderer = null;
+                docToClose.close();
+            } catch (IOException _) {
+                // Fermeture best-effort
+            }
         }
         for (ImageView iv : pageImageViews) {
             iv.setImage(null);
@@ -332,12 +318,5 @@ public class PdfViewerController implements Initializable {
         if (pagesContainer != null) {
             pagesContainer.getChildren().clear();
         }
-    }
-
-    private String formatFileSize(long bytes) {
-        if (bytes < 1024) return bytes + " o";
-        int exp = (int) (Math.log(bytes) / Math.log(1024));
-        char unit = "KMGTPE".charAt(exp - 1);
-        return String.format("%.1f %so", bytes / Math.pow(1024, exp), unit);
     }
 }

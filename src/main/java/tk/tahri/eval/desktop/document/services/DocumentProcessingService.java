@@ -12,14 +12,9 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
-import org.opencv.core.*;
-import org.opencv.imgcodecs.Imgcodecs;
-import org.opencv.imgproc.Imgproc;
-import org.opencv.imgproc.Moments;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tk.tahri.eval.desktop.config.AppPaths;
-import tk.tahri.eval.desktop.config.OpenCvConfig;
 import tk.tahri.eval.desktop.document.dto.Barcode;
 import tk.tahri.eval.desktop.document.dto.MarkLocation;
 import tk.tahri.eval.desktop.document.dto.TaskProgress;
@@ -30,27 +25,38 @@ import tk.tahri.eval.desktop.document.entities.UncorrectedPageSource;
 import tk.tahri.eval.desktop.document.entities.blueprint.BlueprintAnswer;
 import tk.tahri.eval.desktop.document.entities.blueprint.BlueprintPage;
 import tk.tahri.eval.desktop.document.entities.blueprint.BlueprintPaperAssessment;
+import tk.tahri.eval.desktop.document.entities.blueprint.QuestionState;
 import tk.tahri.eval.desktop.document.repositories.BlueprintPaperAssessmentRepository;
+import tk.tahri.eval.desktop.document.vision.GrayImage;
+import tk.tahri.eval.desktop.document.vision.VisionOps;
+import tk.tahri.eval.desktop.document.vision.VisionOps.ConnectedComponent;
+import tk.tahri.eval.desktop.document.vision.VisionOps.Point2d;
+import tk.tahri.eval.desktop.document.vision.VisionOps.QuestionAnnotation;
+import tk.tahri.eval.desktop.document.vision.VisionOps.RectI;
+import tk.tahri.eval.desktop.document.vision.VisionOps.ThresholdMode;
 import tk.tahri.eval.desktop.exception.NotFoundException;
 import tk.tahri.eval.desktop.model.Evaluation;
 import tk.tahri.eval.desktop.model.EvaluationState;
 import tk.tahri.eval.desktop.repository.EvaluationRepository;
 
 import javax.imageio.ImageIO;
+import java.awt.Color;
 import java.awt.geom.Point2D;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.*;
 import java.util.function.Consumer;
-
-record CornerData(Point point, Rect rect, List<MarkLocation> markLocations) {
-}
 
 public class DocumentProcessingService {
 
     private static final Logger log = LoggerFactory.getLogger(DocumentProcessingService.class);
+    private static final double[] BARCODE_ROTATION_ANGLES = {-3.0, 3.0, -6.0, 6.0, -10.0, 10.0};
+
+    private record CornerData(Point2d point, RectI rect, List<MarkLocation> markLocations) {
+    }
 
     private final Map<DecodeHintType, Object> hints = Map.of(
             DecodeHintType.TRY_HARDER, Boolean.TRUE
@@ -102,7 +108,6 @@ public class DocumentProcessingService {
 
     public ProcessingResult processScanFile(String groupId, String evaluationId, File file,
                                             TaskProgressTracker tracker) throws IOException {
-        OpenCvConfig.ensureLoaded();
         var evaluation = evaluationRepository.findById(evaluationId)
                 .filter(e -> groupId.equals(e.groupId()))
                 .orElseThrow(() -> new NotFoundException("Évaluation introuvable : " + evaluationId));
@@ -114,15 +119,15 @@ public class DocumentProcessingService {
         Files.createDirectories(evalDir.resolve("corrected"));
 
         Path target = evalDir.resolve("files").resolve("scan_" + UUID.randomUUID() + "_" + file.getName());
-        Files.copy(file.toPath(), target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        Files.copy(file.toPath(), target, StandardCopyOption.REPLACE_EXISTING);
 
-        int totalPages = saveEachDocumentPageAsImage(target, evalDir, evaluationId, tracker);
+        saveEachDocumentPageAsImage(target, evalDir, evaluationId, tracker);
 
-        return loadAndProcessPages(groupId, evalDir, evaluation, totalPages, tracker);
+        return loadAndProcessPages(groupId, evalDir, evaluation, tracker);
     }
 
-    private int saveEachDocumentPageAsImage(Path file, Path root, String evaluationId,
-                                            TaskProgressTracker tracker) throws IOException {
+    private void saveEachDocumentPageAsImage(Path file, Path root, String evaluationId,
+                                             TaskProgressTracker tracker) throws IOException {
         var pages = root.resolve("pages");
         Files.createDirectories(pages);
 
@@ -131,7 +136,7 @@ public class DocumentProcessingService {
         }
         this.uncorrectedPageService.deleteByEvaluationId(evaluationId);
 
-        String lower = file.toString().toLowerCase();
+        String lower = file.toString().toLowerCase(Locale.ROOT);
         if (lower.endsWith(".pdf")) {
             try (var document = Loader.loadPDF(file.toFile())) {
                 var pdfRenderer = new PDFRenderer(document);
@@ -150,7 +155,6 @@ public class DocumentProcessingService {
                         tracker.updateStep(i + 1, "Page " + (i + 1) + " / " + numberOfPages + " extraite (300 DPI)");
                     }
                 }
-                return numberOfPages;
             }
         } else {
             if (tracker != null) {
@@ -161,12 +165,10 @@ public class DocumentProcessingService {
             if (tracker != null) {
                 tracker.updateStep(1, "Image prête pour analyse");
             }
-            return 1;
         }
     }
 
     private ProcessingResult loadAndProcessPages(String groupId, Path evalDir, Evaluation evaluation,
-                                                 int totalExpected,
                                                  TaskProgressTracker tracker) throws IOException {
         var path = evalDir.resolve("pages");
         String evaluationId = evaluation.getId();
@@ -192,8 +194,8 @@ public class DocumentProcessingService {
                 }
 
                 try {
-                    var image = Imgcodecs.imread(file.toString(), Imgcodecs.IMREAD_GRAYSCALE);
-                    if (image.empty()) {
+                    GrayImage image = GrayImage.fromFile(file);
+                    if (image == null) {
                         log.warn("Impossible de lire le fichier image : {}", file);
                         uncorrectedCount++;
                         if (tracker != null) {
@@ -202,16 +204,13 @@ public class DocumentProcessingService {
                         continue;
                     }
 
-                    if (image.cols() > image.rows()) {
-                        var rotated = new Mat();
-                        Core.rotate(image, rotated, Core.ROTATE_90_CLOCKWISE);
-                        image.release();
-                        image = rotated;
+                    if (image.width() > image.height()) {
+                        image = image.rotate90Clockwise();
                     }
 
-                    var scaledImage = new Mat();
-                    Imgproc.resize(image, scaledImage, new Size(PDRectangle.A4.getWidth() * 2, PDRectangle.A4.getHeight() * 2));
-                    image.release();
+                    int scaledW = (int) Math.round(PDRectangle.A4.getWidth() * 2);
+                    int scaledH = (int) Math.round(PDRectangle.A4.getHeight() * 2);
+                    GrayImage scaledImage = VisionOps.resizeBilinear(image, scaledW, scaledH);
 
                     var opPage = convertImageToBirdEyeView(scaledImage);
 
@@ -219,13 +218,11 @@ public class DocumentProcessingService {
                         if (isBlankPage(scaledImage)) {
                             log.info("Page {} détectée comme vierge, ignorée.", file.getFileName());
                             FileUtils.deleteQuietly(file.toFile());
-                            scaledImage.release();
                             if (tracker != null) {
                                 tracker.recordSuccess();
                             }
                             continue;
                         }
-                        scaledImage.release();
                         this.saveUncorrectedPage(groupId, evaluationId, file.getFileName().toString(), UncorrectedPageSource.MARKS_ERROR);
                         uncorrectedCount++;
                         if (tracker != null) {
@@ -233,13 +230,28 @@ public class DocumentProcessingService {
                         }
                         continue;
                     }
-                    scaledImage.release();
 
-                    var page = opPage.get();
-                    try {
-                        var data = detectTheBarCode(page);
+                    GrayImage page = opPage.get();
+                    var data = detectTheBarCode(page);
+                    if (data.isPresent()) {
+                        var isCorrected = correctTheQuestions(groupId, evaluation, file.getFileName().toString(), evalDir, page, data.get());
+                        if (isCorrected) {
+                            FileUtils.deleteQuietly(file.toFile());
+                            correctedCount++;
+                            if (tracker != null) {
+                                tracker.recordSuccess();
+                            }
+                        } else {
+                            uncorrectedCount++;
+                            if (tracker != null) {
+                                tracker.recordWarning();
+                            }
+                        }
+                    } else {
+                        GrayImage rotatedImage = page.rotate180();
+                        data = detectTheBarCode(rotatedImage);
                         if (data.isPresent()) {
-                            var isCorrected = correctTheQuestions(groupId, evaluation, file.getFileName().toString(), evalDir, page, data.get());
+                            var isCorrected = correctTheQuestions(groupId, evaluation, file.getFileName().toString(), evalDir, rotatedImage, data.get());
                             if (isCorrected) {
                                 FileUtils.deleteQuietly(file.toFile());
                                 correctedCount++;
@@ -253,37 +265,12 @@ public class DocumentProcessingService {
                                 }
                             }
                         } else {
-                            var rotatedImage = new Mat();
-                            try {
-                                Core.rotate(page, rotatedImage, Core.ROTATE_180);
-                                data = detectTheBarCode(rotatedImage);
-                                if (data.isPresent()) {
-                                    var isCorrected = correctTheQuestions(groupId, evaluation, file.getFileName().toString(), evalDir, rotatedImage, data.get());
-                                    if (isCorrected) {
-                                        FileUtils.deleteQuietly(file.toFile());
-                                        correctedCount++;
-                                        if (tracker != null) {
-                                            tracker.recordSuccess();
-                                        }
-                                    } else {
-                                        uncorrectedCount++;
-                                        if (tracker != null) {
-                                            tracker.recordWarning();
-                                        }
-                                    }
-                                } else {
-                                    this.saveUncorrectedPage(groupId, evaluationId, file.getFileName().toString(), UncorrectedPageSource.BARCODE_ERROR);
-                                    uncorrectedCount++;
-                                    if (tracker != null) {
-                                        tracker.recordWarning();
-                                    }
-                                }
-                            } finally {
-                                rotatedImage.release();
+                            this.saveUncorrectedPage(groupId, evaluationId, file.getFileName().toString(), UncorrectedPageSource.BARCODE_ERROR);
+                            uncorrectedCount++;
+                            if (tracker != null) {
+                                tracker.recordWarning();
                             }
                         }
-                    } finally {
-                        page.release();
                     }
                 } catch (Exception e) {
                     log.error("Échec du traitement de la page : {}", file.getFileName(), e);
@@ -311,40 +298,31 @@ public class DocumentProcessingService {
         }
     }
 
-    public Optional<Mat> convertImageToBirdEyeView(Mat scaledImage) {
-        Mat imageToProcess = scaledImage;
-        boolean rotatedLocal = false;
-        MatOfPoint2f src = null;
-        MatOfPoint2f dst = null;
-        Mat warpMat = null;
-
+    private Optional<GrayImage> convertImageToBirdEyeView(GrayImage scaledImage) {
         try {
-            if (scaledImage.cols() > scaledImage.rows()) {
-                imageToProcess = new Mat();
-                Core.rotate(scaledImage, imageToProcess, Core.ROTATE_90_CLOCKWISE);
-                rotatedLocal = true;
-            }
+            GrayImage imageToProcess = scaledImage.width() > scaledImage.height()
+                    ? scaledImage.rotate90Clockwise()
+                    : scaledImage;
 
-            final var roiSize = 200;
+            final int roiSize = Math.min(200, Math.min(imageToProcess.width(), imageToProcess.height()));
 
             final var cornerData = List.of(
-                    new CornerData(new Point(0, 0), new Rect(0, 0, roiSize, roiSize), new ArrayList<>()),
-                    new CornerData(new Point(imageToProcess.width(), 0), new Rect(imageToProcess.width() - roiSize, 0, roiSize, roiSize), new ArrayList<>()),
-                    new CornerData(new Point(0, imageToProcess.height()), new Rect(0, imageToProcess.height() - roiSize, roiSize, roiSize), new ArrayList<>()),
-                    new CornerData(new Point(imageToProcess.width(), imageToProcess.height()), new Rect(imageToProcess.width() - roiSize, imageToProcess.height() - roiSize, roiSize, roiSize), new ArrayList<>())
+                    new CornerData(new Point2d(0, 0), new RectI(0, 0, roiSize, roiSize), new ArrayList<>()),
+                    new CornerData(new Point2d(imageToProcess.width(), 0), new RectI(imageToProcess.width() - roiSize, 0, roiSize, roiSize), new ArrayList<>()),
+                    new CornerData(new Point2d(0, imageToProcess.height()), new RectI(0, imageToProcess.height() - roiSize, roiSize, roiSize), new ArrayList<>()),
+                    new CornerData(new Point2d(imageToProcess.width(), imageToProcess.height()), new RectI(imageToProcess.width() - roiSize, imageToProcess.height() - roiSize, roiSize, roiSize), new ArrayList<>())
             );
 
             for (var corner : cornerData) {
-                var roi = new Mat(imageToProcess, corner.rect());
-                findMarkInRoi(roi, corner.point(), corner.rect().x, corner.rect().y)
+                GrayImage roi = imageToProcess.subImage(corner.rect());
+                findMarkInRoi(roi, corner.point(), corner.rect().x(), corner.rect().y())
                         .ifPresent(corner.markLocations()::add);
-                roi.release();
             }
 
-            Point tl = cornerData.get(0).markLocations().isEmpty() ? null : new Point(cornerData.get(0).markLocations().getFirst().x(), cornerData.get(0).markLocations().getFirst().y());
-            Point tr = cornerData.get(1).markLocations().isEmpty() ? null : new Point(cornerData.get(1).markLocations().getFirst().x(), cornerData.get(1).markLocations().getFirst().y());
-            Point bl = cornerData.get(2).markLocations().isEmpty() ? null : new Point(cornerData.get(2).markLocations().getFirst().x(), cornerData.get(2).markLocations().getFirst().y());
-            Point br = cornerData.get(3).markLocations().isEmpty() ? null : new Point(cornerData.get(3).markLocations().getFirst().x(), cornerData.get(3).markLocations().getFirst().y());
+            Point2d tl = cornerData.getFirst().markLocations().isEmpty() ? null : new Point2d(cornerData.getFirst().markLocations().getFirst().x(), cornerData.getFirst().markLocations().getFirst().y());
+            Point2d tr = cornerData.get(1).markLocations().isEmpty() ? null : new Point2d(cornerData.get(1).markLocations().getFirst().x(), cornerData.get(1).markLocations().getFirst().y());
+            Point2d bl = cornerData.get(2).markLocations().isEmpty() ? null : new Point2d(cornerData.get(2).markLocations().getFirst().x(), cornerData.get(2).markLocations().getFirst().y());
+            Point2d br = cornerData.getLast().markLocations().isEmpty() ? null : new Point2d(cornerData.getLast().markLocations().getFirst().x(), cornerData.getLast().markLocations().getFirst().y());
 
             int count = (tl != null ? 1 : 0) + (tr != null ? 1 : 0) + (bl != null ? 1 : 0) + (br != null ? 1 : 0);
             if (count < 3) {
@@ -352,118 +330,104 @@ public class DocumentProcessingService {
             }
 
             if (count == 3) {
-                Point estimated;
+                Point2d estimated;
                 if (tl == null) {
                     if (!validateThreeCornersGeometry(br, bl, tr)) {
                         return Optional.empty();
                     }
-                    estimated = new Point(tr.x + bl.x - br.x, tr.y + bl.y - br.y);
+                    estimated = new Point2d(tr.x() + bl.x() - br.x(), tr.y() + bl.y() - br.y());
                     tl = searchMarkInEstimatedRegion(imageToProcess, estimated);
                 } else if (tr == null) {
                     if (!validateThreeCornersGeometry(bl, br, tl)) {
                         return Optional.empty();
                     }
-                    estimated = new Point(tl.x + br.x - bl.x, tl.y + br.y - bl.y);
+                    estimated = new Point2d(tl.x() + br.x() - bl.x(), tl.y() + br.y() - bl.y());
                     tr = searchMarkInEstimatedRegion(imageToProcess, estimated);
                 } else if (bl == null) {
                     if (!validateThreeCornersGeometry(tr, tl, br)) {
                         return Optional.empty();
                     }
-                    estimated = new Point(tl.x + br.x - tr.x, tl.y + br.y - tr.y);
+                    estimated = new Point2d(tl.x() + br.x() - tr.x(), tl.y() + br.y() - tr.y());
                     bl = searchMarkInEstimatedRegion(imageToProcess, estimated);
                 } else {
                     if (!validateThreeCornersGeometry(tl, tr, bl)) {
                         return Optional.empty();
                     }
-                    estimated = new Point(tr.x + bl.x - tl.x, tr.y + bl.y - tl.y);
+                    estimated = new Point2d(tr.x() + bl.x() - tl.x(), tr.y() + bl.y() - tl.y());
                     br = searchMarkInEstimatedRegion(imageToProcess, estimated);
                 }
             }
 
-            src = new MatOfPoint2f(tl, tr, bl, br);
+            Point2d[] src = {tl, tr, bl, br};
 
-            var width = PDRectangle.A4.getWidth() - (Setting.margin * 2);
-            var height = PDRectangle.A4.getHeight() - (Setting.margin * 2);
-            dst = new MatOfPoint2f(
-                    new Point(padding, padding),
-                    new Point(padding + (width * 2), padding),
-                    new Point(padding, padding + (height * 2)),
-                    new Point(padding + (width * 2), padding + (height * 2))
-            );
+            double width = PDRectangle.A4.getWidth() - (Setting.margin * 2);
+            double height = PDRectangle.A4.getHeight() - (Setting.margin * 2);
+            Point2d[] dst = {
+                    new Point2d(padding, padding),
+                    new Point2d(padding + (width * 2), padding),
+                    new Point2d(padding, padding + (height * 2)),
+                    new Point2d(padding + (width * 2), padding + (height * 2))
+            };
 
-            warpMat = Imgproc.getPerspectiveTransform(src, dst);
-            var destImage = new Mat();
-            Imgproc.warpPerspective(imageToProcess, destImage, warpMat, new Size((width + padding) * 2, (height + padding) * 2));
-            return Optional.of(destImage);
+            double[] invH = VisionOps.computeInverseHomography(src, dst);
+            int dstW = (int) Math.round((width + padding) * 2);
+            int dstH = (int) Math.round((height + padding) * 2);
+            return Optional.of(VisionOps.warpPerspective(imageToProcess, invH, dstW, dstH));
         } catch (Exception e) {
             log.error("Erreur lors de la conversion vue perspective", e);
             return Optional.empty();
-        } finally {
-            if (warpMat != null) warpMat.release();
-            if (src != null) src.release();
-            if (dst != null) dst.release();
-            if (rotatedLocal && imageToProcess != null) imageToProcess.release();
         }
     }
 
-    private Optional<MarkLocation> findMarkInRoi(Mat roi, Point origin, int offsetX, int offsetY) {
-        var blurImage = new Mat();
-        Imgproc.GaussianBlur(roi, blurImage, new Size(5, 5), 0);
+    private Optional<MarkLocation> findMarkInRoi(GrayImage roi, Point2d origin, int offsetX, int offsetY) {
+        GrayImage blurImage = VisionOps.gaussianBlur5x5(roi);
 
-        var binaryImage = new Mat();
-        Imgproc.threshold(blurImage, binaryImage, 0, 255, Imgproc.THRESH_BINARY_INV | Imgproc.THRESH_OTSU);
-        var mark = extractMarkFromBinary(binaryImage, origin, offsetX, offsetY);
+        boolean[] binaryImage = VisionOps.thresholdInverted(blurImage, new ThresholdMode.Otsu());
+        var mark = extractMarkFromBinary(binaryImage, roi.width(), roi.height(), origin, offsetX, offsetY);
 
         if (mark.isEmpty()) {
-            Imgproc.adaptiveThreshold(blurImage, binaryImage, 255,
-                    Imgproc.ADAPTIVE_THRESH_GAUSSIAN_C, Imgproc.THRESH_BINARY_INV, 25, 10);
-            mark = extractMarkFromBinary(binaryImage, origin, offsetX, offsetY);
+            binaryImage = VisionOps.thresholdInverted(blurImage, new ThresholdMode.AdaptiveGaussian(25, 10.0));
+            mark = extractMarkFromBinary(binaryImage, roi.width(), roi.height(), origin, offsetX, offsetY);
         }
 
-        binaryImage.release();
-        blurImage.release();
         return mark;
     }
 
-    private Optional<MarkLocation> extractMarkFromBinary(Mat binaryImage, Point origin, int offsetX, int offsetY) {
-        List<MatOfPoint> contours = new ArrayList<>();
-        var hierarchy = new Mat();
-        Imgproc.findContours(binaryImage, contours, hierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE);
+    private Optional<MarkLocation> extractMarkFromBinary(boolean[] binaryImage, int width, int height,
+                                                         Point2d origin, int offsetX, int offsetY) {
+        List<ConnectedComponent> components = VisionOps.findConnectedComponents(binaryImage, width, height);
 
         MarkLocation bestMark = null;
         double minDistance = Double.MAX_VALUE;
 
-        for (var contour : contours) {
-            double area = Imgproc.contourArea(contour);
+        for (ConnectedComponent comp : components) {
+            int area = comp.area();
             if (area >= 250 && area <= 3500) {
-                Rect rect = Imgproc.boundingRect(contour);
-                double aspectRatio = (double) rect.width / rect.height;
+                RectI rect = comp.bounds();
+                double aspectRatio = (double) rect.width() / rect.height();
 
                 if (aspectRatio >= 0.70 && aspectRatio <= 1.40) {
-                    double fillRatio = area / (rect.width * rect.height);
+                    double fillRatio = (double) area / (rect.width() * rect.height());
                     if (fillRatio >= 0.65) {
-                        Moments moments = Imgproc.moments(contour);
-                        double cx = (moments.m10 / moments.m00) + offsetX;
-                        double cy = (moments.m01 / moments.m00) + offsetY;
-                        double distance = Point2D.distance(origin.x, origin.y, cx, cy);
+                        double cx = comp.cx() + offsetX;
+                        double cy = comp.cy() + offsetY;
+                        double distance = Point2D.distance(origin.x(), origin.y(), cx, cy);
 
                         if (distance < minDistance) {
                             minDistance = distance;
-                            bestMark = new MarkLocation(cx, cy, (rect.width + rect.height) / 2.0);
+                            bestMark = new MarkLocation(cx, cy, (rect.width() + rect.height()) / 2.0);
                         }
                     }
                 }
             }
-            contour.release();
         }
-        hierarchy.release();
         return Optional.ofNullable(bestMark);
     }
 
-    private boolean validateThreeCornersGeometry(Point p1, Point p2, Point p3) {
-        double d12 = Point2D.distance(p1.x, p1.y, p2.x, p2.y);
-        double d13 = Point2D.distance(p1.x, p1.y, p3.x, p3.y);
-        double d23 = Point2D.distance(p2.x, p2.y, p3.x, p3.y);
+    private boolean validateThreeCornersGeometry(Point2d p1, Point2d p2, Point2d p3) {
+        double d12 = Point2D.distance(p1.x(), p1.y(), p2.x(), p2.y());
+        double d13 = Point2D.distance(p1.x(), p1.y(), p3.x(), p3.y());
+        double d23 = Point2D.distance(p2.x(), p2.y(), p3.x(), p3.y());
 
         double hyp = Math.max(d12, Math.max(d13, d23));
         double sideA, sideB;
@@ -482,65 +446,54 @@ public class DocumentProcessingService {
         return ratio < 0.25;
     }
 
-    private Point searchMarkInEstimatedRegion(Mat image, Point estimated) {
+    private Point2d searchMarkInEstimatedRegion(GrayImage image, Point2d estimated) {
         int halfSize = 100;
-        int x = (int) Math.max(0, Math.min(image.width() - (2 * halfSize), estimated.x - halfSize));
-        int y = (int) Math.max(0, Math.min(image.height() - (2 * halfSize), estimated.y - halfSize));
+        int x = (int) Math.max(0, Math.min(image.width() - (2 * halfSize), estimated.x() - halfSize));
+        int y = (int) Math.max(0, Math.min(image.height() - (2 * halfSize), estimated.y() - halfSize));
 
-        var roi = new Mat(image, new Rect(x, y, 2 * halfSize, 2 * halfSize));
-        var mark = findMarkInRoi(roi, new Point(halfSize, halfSize), x, y);
-        roi.release();
+        GrayImage roi = image.subImage(new RectI(x, y, 2 * halfSize, 2 * halfSize));
+        var mark = findMarkInRoi(roi, new Point2d(halfSize, halfSize), x, y);
 
-        return mark.map(m -> new Point(m.x(), m.y())).orElse(estimated);
+        return mark.map(m -> new Point2d(m.x(), m.y())).orElse(estimated);
     }
 
-    private boolean isBlankPage(Mat image) {
-        Scalar mean = Core.mean(image);
-        return mean.val[0] > 248.0;
+    private boolean isBlankPage(GrayImage image) {
+        return image.mean() > 248.0;
     }
 
-    public Optional<Barcode> detectTheBarCode(Mat page) {
-        int y = Math.max(0, (int) (page.rows() * 0.84));
-        int h = page.rows() - y;
+    private Optional<Barcode> detectTheBarCode(GrayImage page) {
+        int y = Math.max(0, (int) (page.height() * 0.84));
+        int h = page.height() - y;
         int x = 0;
-        int w = Math.min(page.cols(), (int) (page.cols() * 0.52));
+        int w = Math.min(page.width(), (int) (page.width() * 0.52));
 
-        var roi = new Mat(page, new Rect(x, y, w, h));
-        var resized = new Mat();
-        Imgproc.resize(roi, resized, new Size(), 1.5, 1.5, Imgproc.INTER_LINEAR);
+        GrayImage roi = page.subImage(new RectI(x, y, w, h));
+        GrayImage resized = VisionOps.resizeBilinear(roi, (int) Math.round(w * 1.5), (int) Math.round(h * 1.5));
 
-        try {
-            var text = decodePdf417(resized);
+        var reader = new PDF417Reader();
+        var text = decodePdf417(resized, reader);
+        if (text.isPresent()) {
+            var barcode = parseBarcode(text.get());
+            if (barcode.isPresent()) {
+                return barcode;
+            }
+        }
+
+        for (double angle : BARCODE_ROTATION_ANGLES) {
+            GrayImage rotated = VisionOps.rotateAffine(resized, angle);
+            text = decodePdf417(rotated, reader);
             if (text.isPresent()) {
                 var barcode = parseBarcode(text.get());
                 if (barcode.isPresent()) {
                     return barcode;
                 }
             }
-
-            for (double angle : List.of(-3.0, 3.0, -6.0, 6.0, -10.0, 10.0)) {
-                var rotated = rotateImage(resized, angle);
-                try {
-                    text = decodePdf417(rotated);
-                    if (text.isPresent()) {
-                        var barcode = parseBarcode(text.get());
-                        if (barcode.isPresent()) {
-                            return barcode;
-                        }
-                    }
-                } finally {
-                    rotated.release();
-                }
-            }
-        } finally {
-            resized.release();
-            roi.release();
         }
 
         return Optional.empty();
     }
 
-    public Optional<Barcode> parseBarcode(String text) {
+    private Optional<Barcode> parseBarcode(String text) {
         if (text == null || text.isBlank()) {
             return Optional.empty();
         }
@@ -559,45 +512,35 @@ public class DocumentProcessingService {
         return Optional.empty();
     }
 
-    private static Mat rotateImage(Mat src, double angle) {
-        Point center = new Point(src.cols() / 2.0, src.rows() / 2.0);
-        Mat rotMatrix = Imgproc.getRotationMatrix2D(center, angle, 1.0);
-        Mat dst = new Mat();
-        Imgproc.warpAffine(src, dst, rotMatrix, src.size(), Imgproc.INTER_LINEAR);
-        rotMatrix.release();
-        return dst;
-    }
-
-    private Optional<String> decodePdf417(Mat mat) {
+    private Optional<String> decodePdf417(GrayImage image, PDF417Reader reader) {
         try {
-            int width = mat.cols();
-            int height = mat.rows();
-            byte[] buffer = new byte[width * height];
-            mat.get(0, 0, buffer);
-
-            var source = new GrayscaleLuminanceSource(width, height, buffer);
-            var image = new BinaryBitmap(new HybridBinarizer(source));
+            var source = new GrayscaleLuminanceSource(image.width(), image.height(), image.pixels());
+            var binaryBitmap = new BinaryBitmap(new HybridBinarizer(source));
 
             try {
-                var result = new PDF417Reader().decode(image, this.hints);
+                reader.reset();
+                var result = reader.decode(binaryBitmap, this.hints);
                 return Optional.of(result.getText());
-            } catch (com.google.zxing.NotFoundException | ChecksumException | FormatException ignored) {
+            } catch (com.google.zxing.NotFoundException | ChecksumException | FormatException _) {
+                // Retry with GlobalHistogramBinarizer
             }
 
-            image = new BinaryBitmap(new GlobalHistogramBinarizer(source));
+            binaryBitmap = new BinaryBitmap(new GlobalHistogramBinarizer(source));
             try {
-                var result = new PDF417Reader().decode(image, this.hints);
+                reader.reset();
+                var result = reader.decode(binaryBitmap, this.hints);
                 return Optional.of(result.getText());
-            } catch (com.google.zxing.NotFoundException | ChecksumException | FormatException ignored) {
+            } catch (com.google.zxing.NotFoundException | ChecksumException | FormatException _) {
+                // Barcode not found
             }
 
             return Optional.empty();
-        } catch (Exception e) {
+        } catch (Exception _) {
             return Optional.empty();
         }
     }
 
-    private boolean correctTheQuestions(String groupId, Evaluation evaluation, String fileName, Path evalDir, Mat page, Barcode barcode) {
+    private boolean correctTheQuestions(String groupId, Evaluation evaluation, String fileName, Path evalDir, GrayImage page, Barcode barcode) {
         String evaluationId = evaluation != null ? evaluation.getId() : null;
         var opBlueprintAssessment = blueprintPaperAssessmentRepository.findByIdAndGroupId(barcode.blueprintAssessmentId(), groupId);
         if (opBlueprintAssessment.isPresent()) {
@@ -610,27 +553,23 @@ public class DocumentProcessingService {
             if (opBlueprintPage.isPresent()) {
                 var blueprintPage = opBlueprintPage.get();
 
-                List<Mat> crops = new ArrayList<>();
+                List<GrayImage> crops = new ArrayList<>();
                 List<BlueprintAnswer> allAnswers = new ArrayList<>();
 
                 for (var blueprintQuestion : blueprintPage.blueprintQuestions) {
                     for (var blueprintAnswer : blueprintQuestion.blueprintAnswers) {
                         final int x = (int) Math.round(getX(blueprintAnswer) - (28 - (Setting.checkBox * 2)) / 2);
                         final int y = (int) Math.round(getY(blueprintAnswer) - (28 - (Setting.checkBox * 2)) / 2);
-                        crops.add(safeCrop28(page, x, y));
+                        crops.add(page.safeCrop28(x, y));
                         allAnswers.add(blueprintAnswer);
                     }
                 }
 
-                try {
-                    int[] predictedClasses = checkboxClassifier.predictClasses(crops);
-                    for (int i = 0; i < allAnswers.size(); i++) {
-                        var blueprintAnswer = allAnswers.get(i);
-                        int predictedClassId = predictedClasses[i];
-                        blueprintAnswer.response = checkboxClassifier.isChecked(predictedClassId);
-                    }
-                } finally {
-                    crops.forEach(Mat::release);
+                int[] predictedClasses = checkboxClassifier.predictClasses(crops);
+                for (int i = 0; i < allAnswers.size(); i++) {
+                    var blueprintAnswer = allAnswers.get(i);
+                    int predictedClassId = predictedClasses[i];
+                    blueprintAnswer.response = checkboxClassifier.isChecked(predictedClassId);
                 }
 
                 for (var blueprintQuestion : blueprintPage.blueprintQuestions) {
@@ -665,37 +604,15 @@ public class DocumentProcessingService {
         return (blueprintAnswer.x - Setting.margin - (Setting.checkBox / 2)) * 2 + Setting.padding;
     }
 
-    private Mat safeCrop28(Mat page, int x, int y) {
-        if (x >= 0 && y >= 0 && x + 28 <= page.cols() && y + 28 <= page.rows()) {
-            return page.submat(new Rect(x, y, 28, 28));
-        }
-        Mat fallback = new Mat(28, 28, CvType.CV_8UC1, new Scalar(255));
-        int srcX = Math.max(0, Math.min(x, page.cols()));
-        int srcY = Math.max(0, Math.min(y, page.rows()));
-        int srcW = Math.max(0, Math.min(28 - (srcX - x), page.cols() - srcX));
-        int srcH = Math.max(0, Math.min(28 - (srcY - y), page.rows() - srcY));
-
-        if (srcW > 0 && srcH > 0) {
-            int dstX = Math.max(0, srcX - x);
-            int dstY = Math.max(0, srcY - y);
-            Mat srcRoi = page.submat(new Rect(srcX, srcY, srcW, srcH));
-            Mat dstRoi = fallback.submat(new Rect(dstX, dstY, srcW, srcH));
-            srcRoi.copyTo(dstRoi);
-            srcRoi.release();
-            dstRoi.release();
-        }
-        return fallback;
-    }
-
-    private void saveAlignedPage(Path evalDir, Mat alignedGrayPage, String blueprintPageId) {
-        if (alignedGrayPage == null || alignedGrayPage.empty() || blueprintPageId == null) {
+    private void saveAlignedPage(Path evalDir, GrayImage alignedGrayPage, String blueprintPageId) {
+        if (alignedGrayPage == null || blueprintPageId == null) {
             return;
         }
         try {
             Path alignedDir = evalDir.resolve("aligned");
             Files.createDirectories(alignedDir);
             Path alignedPath = alignedDir.resolve(blueprintPageId + ".jpg");
-            Imgcodecs.imwrite(alignedPath.toString(), alignedGrayPage);
+            alignedGrayPage.writeJpeg(alignedPath);
         } catch (Exception e) {
             log.warn("Impossible de sauvegarder la page redressée vierge {} : {}", blueprintPageId, e.getMessage());
         }
@@ -711,7 +628,6 @@ public class DocumentProcessingService {
                                               String evaluationId,
                                               Set<String> pageIds,
                                               TaskProgressTracker tracker) throws IOException {
-        OpenCvConfig.ensureLoaded();
         if (pageIds == null || pageIds.isEmpty()) {
             if (tracker != null) {
                 tracker.setComplete("Aucune copie annotée à régénérer.");
@@ -770,15 +686,11 @@ public class DocumentProcessingService {
             BlueprintPage bpPage = entry.getValue();
             Path alignedPath = alignedDir.resolve(pageId + ".jpg");
             if (Files.exists(alignedPath)) {
-                Mat alignedMat = Imgcodecs.imread(alignedPath.toString(), Imgcodecs.IMREAD_GRAYSCALE);
-                try {
-                    if (!alignedMat.empty()) {
-                        markOnThePageTheQuestionsStateAndSave(evalDir, alignedMat, bpPage, evaluation);
-                        reannotatedCount++;
-                        missingByBarcodeKey.values().removeIf(p -> pageId.equals(p.id));
-                    }
-                } finally {
-                    alignedMat.release();
+                GrayImage alignedImg = GrayImage.fromFile(alignedPath);
+                if (alignedImg != null) {
+                    markOnThePageTheQuestionsStateAndSave(evalDir, alignedImg, bpPage, evaluation);
+                    reannotatedCount++;
+                    missingByBarcodeKey.values().removeIf(p -> pageId.equals(p.id));
                 }
             }
             if (tracker != null) {
@@ -796,7 +708,7 @@ public class DocumentProcessingService {
                             .sorted((p1, p2) -> {
                                 try {
                                     return Files.getLastModifiedTime(p2).compareTo(Files.getLastModifiedTime(p1));
-                                } catch (IOException e) {
+                                } catch (IOException _) {
                                     return 0;
                                 }
                             })
@@ -813,7 +725,7 @@ public class DocumentProcessingService {
                     if (Thread.currentThread().isInterrupted()) {
                         throw new IOException("Ré-annotation interrompue par l'utilisateur.");
                     }
-                    String lower = scanFile.getFileName().toString().toLowerCase();
+                    String lower = scanFile.getFileName().toString().toLowerCase(Locale.ROOT);
                     if (lower.endsWith(".pdf")) {
                         try (var document = Loader.loadPDF(scanFile.toFile())) {
                             var pdfRenderer = new PDFRenderer(document);
@@ -823,34 +735,26 @@ public class DocumentProcessingService {
                                     throw new IOException("Ré-annotation interrompue par l'utilisateur.");
                                 }
                                 var bufferedImage = pdfRenderer.renderImageWithDPI(i, 300, ImageType.GRAY);
-                                Mat grayMat = bufferedImageToGrayMat(bufferedImage);
-                                try {
-                                    if (processRawImageForReannotation(grayMat, evalDir, evaluation, missingByBarcodeKey)) {
-                                        reannotatedCount++;
-                                        recovered++;
-                                        if (tracker != null) {
-                                            tracker.updateStep(recovered, recovered + " page(s) ré-annotée(s) depuis les scans archivés...");
-                                        }
+                                GrayImage grayImg = GrayImage.fromBufferedImage(bufferedImage);
+                                if (processRawImageForReannotation(grayImg, evalDir, evaluation, missingByBarcodeKey)) {
+                                    reannotatedCount++;
+                                    recovered++;
+                                    if (tracker != null) {
+                                        tracker.updateStep(recovered, recovered + " page(s) ré-annotée(s) depuis les scans archivés...");
                                     }
-                                } finally {
-                                    grayMat.release();
                                 }
                             }
                         } catch (Exception e) {
                             log.warn("Impossible de relire le scan archivé {} pour ré-annotation : {}", scanFile.getFileName(), e.getMessage());
                         }
                     } else {
-                        Mat grayMat = Imgcodecs.imread(scanFile.toString(), Imgcodecs.IMREAD_GRAYSCALE);
-                        try {
-                            if (!grayMat.empty() && processRawImageForReannotation(grayMat, evalDir, evaluation, missingByBarcodeKey)) {
-                                reannotatedCount++;
-                                recovered++;
-                                if (tracker != null) {
-                                    tracker.updateStep(recovered, recovered + " page(s) ré-annotée(s) depuis les scans archivés...");
-                                }
+                        GrayImage grayImg = GrayImage.fromFile(scanFile);
+                        if (grayImg != null && processRawImageForReannotation(grayImg, evalDir, evaluation, missingByBarcodeKey)) {
+                            reannotatedCount++;
+                            recovered++;
+                            if (tracker != null) {
+                                tracker.updateStep(recovered, recovered + " page(s) ré-annotée(s) depuis les scans archivés...");
                             }
-                        } finally {
-                            grayMat.release();
                         }
                     }
                 }
@@ -864,54 +768,36 @@ public class DocumentProcessingService {
         return new ReannotationResult(reannotatedCount, missingCount);
     }
 
-    private boolean processRawImageForReannotation(Mat rawGray,
+    private boolean processRawImageForReannotation(GrayImage rawGray,
                                                    Path evalDir,
                                                    Evaluation evaluation,
                                                    Map<String, BlueprintPage> missingByBarcodeKey) {
-        Mat working = rawGray;
-        boolean rotatedLocal = false;
-        Mat scaledImage = new Mat();
-        try {
-            if (rawGray.cols() > rawGray.rows()) {
-                working = new Mat();
-                Core.rotate(rawGray, working, Core.ROTATE_90_CLOCKWISE);
-                rotatedLocal = true;
-            }
-            Imgproc.resize(working, scaledImage, new Size(PDRectangle.A4.getWidth() * 2, PDRectangle.A4.getHeight() * 2));
-            var opPage = convertImageToBirdEyeView(scaledImage);
-            if (opPage.isEmpty()) {
-                return false;
-            }
-            Mat page = opPage.get();
-            try {
-                var barcode = detectTheBarCode(page);
-                if (barcode.isPresent()) {
-                    return applyReannotationIfTarget(barcode.get(), page, evalDir, evaluation, missingByBarcodeKey);
-                }
-                Mat rotated180 = new Mat();
-                try {
-                    Core.rotate(page, rotated180, Core.ROTATE_180);
-                    barcode = detectTheBarCode(rotated180);
-                    if (barcode.isPresent()) {
-                        return applyReannotationIfTarget(barcode.get(), rotated180, evalDir, evaluation, missingByBarcodeKey);
-                    }
-                } finally {
-                    rotated180.release();
-                }
-                return false;
-            } finally {
-                page.release();
-            }
-        } finally {
-            scaledImage.release();
-            if (rotatedLocal && working != null) {
-                working.release();
-            }
+        GrayImage working = rawGray.width() > rawGray.height()
+                ? rawGray.rotate90Clockwise()
+                : rawGray;
+        int scaledW = (int) Math.round(PDRectangle.A4.getWidth() * 2);
+        int scaledH = (int) Math.round(PDRectangle.A4.getHeight() * 2);
+        GrayImage scaledImage = VisionOps.resizeBilinear(working, scaledW, scaledH);
+
+        var opPage = convertImageToBirdEyeView(scaledImage);
+        if (opPage.isEmpty()) {
+            return false;
         }
+        GrayImage page = opPage.get();
+        var barcode = detectTheBarCode(page);
+        if (barcode.isPresent()) {
+            return applyReannotationIfTarget(barcode.get(), page, evalDir, evaluation, missingByBarcodeKey);
+        }
+        GrayImage rotated180 = page.rotate180();
+        barcode = detectTheBarCode(rotated180);
+        if (barcode.isPresent()) {
+            return applyReannotationIfTarget(barcode.get(), rotated180, evalDir, evaluation, missingByBarcodeKey);
+        }
+        return false;
     }
 
     private boolean applyReannotationIfTarget(Barcode barcode,
-                                              Mat orientedPage,
+                                              GrayImage orientedPage,
                                               Path evalDir,
                                               Evaluation evaluation,
                                               Map<String, BlueprintPage> missingByBarcodeKey) {
@@ -925,32 +811,18 @@ public class DocumentProcessingService {
         return true;
     }
 
-    private static Mat bufferedImageToGrayMat(java.awt.image.BufferedImage image) {
-        int width = image.getWidth();
-        int height = image.getHeight();
-        java.awt.image.BufferedImage grayImg = image;
-        if (image.getType() != java.awt.image.BufferedImage.TYPE_BYTE_GRAY) {
-            grayImg = new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_BYTE_GRAY);
-            var g = grayImg.createGraphics();
-            g.drawImage(image, 0, 0, null);
-            g.dispose();
-        }
-        byte[] data = ((java.awt.image.DataBufferByte) grayImg.getRaster().getDataBuffer()).getData();
-        Mat mat = new Mat(height, width, CvType.CV_8UC1);
-        mat.put(0, 0, data);
-        return mat;
-    }
-
-    private void markOnThePageTheQuestionsStateAndSave(Path evalDir, Mat result, BlueprintPage blueprintPage, Evaluation evaluation) {
-        var colorMat = new Mat();
-        Imgproc.cvtColor(result, colorMat, Imgproc.COLOR_GRAY2RGB);
+    private void markOnThePageTheQuestionsStateAndSave(Path evalDir, GrayImage result, BlueprintPage blueprintPage, Evaluation evaluation) {
+        List<QuestionAnnotation> annotations = new ArrayList<>();
 
         blueprintPage.blueprintQuestions.forEach(question -> {
+            if (question.blueprintAnswers == null || question.blueprintAnswers.isEmpty()) {
+                return;
+            }
             question.blueprintAnswers.sort(Comparator.comparing(blueprintAnswer -> blueprintAnswer.y));
-            final var x = getX(question.blueprintAnswers.getFirst()) - 12;
-            final var start = getY(question.blueprintAnswers.getFirst()) + Setting.checkBox * 2 + 6;
-            final var end = getY(question.blueprintAnswers.getLast()) - 6;
-            var state = question.state != null ? question.state : tk.tahri.eval.desktop.document.entities.blueprint.QuestionState.EMPTY;
+            final double x = getX(question.blueprintAnswers.getFirst()) - 12;
+            final double start = getY(question.blueprintAnswers.getFirst()) + Setting.checkBox * 2 + 6;
+            final double end = getY(question.blueprintAnswers.getLast()) - 6;
+            QuestionState state = Objects.requireNonNullElse(question.state, QuestionState.EMPTY);
             double scoreCorrect = (evaluation != null && evaluation.sameScore()) ? evaluation.defaultScoreIfCorrect() : question.scoreIfCorrect;
             double scoreEmpty = (evaluation != null && evaluation.sameScore()) ? evaluation.defaultScoreIfEmpty() : question.scoreIfEmpty;
             double scoreIncorrect = (evaluation != null && evaluation.sameScore()) ? evaluation.defaultScoreIfIncorrect() : question.scoreIfIncorrect;
@@ -959,28 +831,20 @@ public class DocumentProcessingService {
             question.scoreIfEmpty = scoreEmpty;
             question.scoreIfIncorrect = scoreIncorrect;
 
-            switch (state) {
-                case CORRECT -> drawLineAndMark(colorMat, x, start, end, new Scalar(0, 255, 0), scoreCorrect);
-                case EMPTY -> drawLineAndMark(colorMat, x, start, end, new Scalar(0, 140, 255), scoreEmpty);
-                case INCORRECT -> drawLineAndMark(colorMat, x, start, end, new Scalar(0, 0, 255), scoreIncorrect);
-            }
+            QuestionAnnotation ann = switch (state) {
+                case CORRECT -> new QuestionAnnotation(x, start, end, new Color(0, 200, 0), formatMark(scoreCorrect));
+                case EMPTY -> new QuestionAnnotation(x, start, end, new Color(255, 140, 0), formatMark(scoreEmpty));
+                case INCORRECT -> new QuestionAnnotation(x, start, end, new Color(220, 0, 0), formatMark(scoreIncorrect));
+            };
+            annotations.add(ann);
         });
 
         final var pagePath = evalDir.resolve("corrected").resolve(blueprintPage.id + ".jpg");
-        Imgcodecs.imwrite(pagePath.toString(), colorMat);
-        colorMat.release();
-    }
-
-    private void drawLineAndMark(Mat colorMat, double x, double start, double end, Scalar color, double mark) {
-        final double fontSize = 0.5;
-        final int thickness = 2;
-        final int font = Imgproc.FONT_ITALIC;
-
-        Imgproc.line(colorMat, new Point(x, start), new Point(x, end), color, 3);
-        String strMark = formatMark(mark);
-
-        var size = Imgproc.getTextSize(strMark, font, fontSize, thickness, null);
-        Imgproc.putText(colorMat, strMark, new Point(x - size.width - 4, (start + end) / 2 + size.height / 2), font, fontSize, color, thickness);
+        try {
+            VisionOps.annotateAndSaveJpeg(result, annotations, pagePath);
+        } catch (IOException e) {
+            log.error("Impossible d'enregistrer la copie annotée {} : {}", pagePath, e.getMessage());
+        }
     }
 
     private static String formatMark(double mark) {
@@ -990,7 +854,7 @@ public class DocumentProcessingService {
         if (mark == (long) mark) {
             return String.valueOf((long) mark);
         }
-        String formatted = String.format(java.util.Locale.US, "%.2f", mark);
+        String formatted = String.format(Locale.US, "%.2f", mark);
         return formatted.replaceAll("0+$", "").replaceAll("\\.$", "");
     }
 

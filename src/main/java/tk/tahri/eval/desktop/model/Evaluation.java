@@ -40,47 +40,29 @@ public class Evaluation {
     public Evaluation() {
     }
 
-    public Evaluation(String id, EvaluationState state, LocalDate createdAt, String designation,
-                      LocalDateTime startDateTime, Duration duration, boolean sameScore,
-                      double defaultScoreIfCorrect, double defaultScoreIfEmpty, double defaultScoreIfIncorrect,
-                      boolean questionShuffle, boolean answersShuffle, int columnCount,
-                      boolean doubleSided, List<Question> questions, String groupId, String uid, boolean enable) {
-        if (Double.isNaN(defaultScoreIfCorrect) || Double.isInfinite(defaultScoreIfCorrect) || defaultScoreIfCorrect <= 0) {
-            throw new IllegalArgumentException("La note pour une réponse correcte doit être strictement positive (> 0). Valeur reçue : " + defaultScoreIfCorrect);
+    public static void validateScoreIfCorrect(double score) {
+        if (Double.isNaN(score) || Double.isInfinite(score) || score <= 0) {
+            throw new IllegalArgumentException("La note pour une réponse correcte doit être strictement positive (> 0). Valeur reçue : " + score);
         }
-        if (Double.isNaN(defaultScoreIfIncorrect) || Double.isInfinite(defaultScoreIfIncorrect) || defaultScoreIfIncorrect > 0) {
-            throw new IllegalArgumentException("La note pour une réponse fausse doit être 0 ou négative (≤ 0). Valeur reçue : " + defaultScoreIfIncorrect);
-        }
-        if (Double.isNaN(defaultScoreIfEmpty) || Double.isInfinite(defaultScoreIfEmpty)) {
+    }
+
+    public static void validateScoreIfEmpty(double score) {
+        if (Double.isNaN(score) || Double.isInfinite(score)) {
             throw new IllegalArgumentException("La note pour « sans réponse » doit être un nombre valide.");
         }
-        this.id = id;
-        this.state = state != null ? state : EvaluationState.CONCEPTION;
-        this.createdAt = createdAt != null ? createdAt : LocalDate.now();
-        this.designation = designation;
-        this.startDateTime = startDateTime;
-        this.duration = duration;
-        this.sameScore = sameScore;
-        this.defaultScoreIfCorrect = defaultScoreIfCorrect;
-        this.defaultScoreIfEmpty = defaultScoreIfEmpty;
-        this.defaultScoreIfIncorrect = defaultScoreIfIncorrect;
-        this.questionShuffle = questionShuffle;
-        this.answersShuffle = answersShuffle;
-        this.columnCount = columnCount > 0 ? columnCount : 1;
-        this.doubleSided = doubleSided;
-        this.questions = questions != null ? questions : new ArrayList<>();
-        this.groupId = groupId;
-        this.uid = uid;
-        this.enable = enable;
+    }
+
+    public static void validateScoreIfIncorrect(double score) {
+        if (Double.isNaN(score) || Double.isInfinite(score) || score > 0) {
+            throw new IllegalArgumentException("La note pour une réponse fausse doit être 0 ou négative (≤ 0). Valeur reçue : " + score);
+        }
     }
 
     // Record-style accessors
     public String id() { return id; }
-    public EvaluationState state() { return state; }
     public LocalDate createdAt() { return createdAt; }
     public String designation() { return designation; }
     public String type() { return type; }
-    public LocalDateTime startDateTime() { return startDateTime; }
     public Duration duration() { return duration; }
     public boolean sameScore() { return sameScore; }
     public double defaultScoreIfCorrect() { return defaultScoreIfCorrect; }
@@ -92,9 +74,6 @@ public class Evaluation {
     public boolean doubleSided() { return doubleSided; }
     public List<Question> questions() { return questions; }
     public String groupId() { return groupId; }
-    public String courseId() { return groupId; }
-    public String uid() { return uid; }
-    public boolean enable() { return enable; }
 
     // Standard JavaBeans getters & setters
     public String getId() { return id; }
@@ -115,23 +94,17 @@ public class Evaluation {
     public void setSameScore(boolean sameScore) { this.sameScore = sameScore; }
     public double getDefaultScoreIfCorrect() { return defaultScoreIfCorrect; }
     public void setDefaultScoreIfCorrect(double defaultScoreIfCorrect) {
-        if (Double.isNaN(defaultScoreIfCorrect) || Double.isInfinite(defaultScoreIfCorrect) || defaultScoreIfCorrect <= 0) {
-            throw new IllegalArgumentException("La note pour une réponse correcte doit être strictement positive (> 0). Valeur reçue : " + defaultScoreIfCorrect);
-        }
+        validateScoreIfCorrect(defaultScoreIfCorrect);
         this.defaultScoreIfCorrect = defaultScoreIfCorrect;
     }
     public double getDefaultScoreIfEmpty() { return defaultScoreIfEmpty; }
     public void setDefaultScoreIfEmpty(double defaultScoreIfEmpty) {
-        if (Double.isNaN(defaultScoreIfEmpty) || Double.isInfinite(defaultScoreIfEmpty)) {
-            throw new IllegalArgumentException("La note pour « sans réponse » doit être un nombre valide.");
-        }
+        validateScoreIfEmpty(defaultScoreIfEmpty);
         this.defaultScoreIfEmpty = defaultScoreIfEmpty;
     }
     public double getDefaultScoreIfIncorrect() { return defaultScoreIfIncorrect; }
     public void setDefaultScoreIfIncorrect(double defaultScoreIfIncorrect) {
-        if (Double.isNaN(defaultScoreIfIncorrect) || Double.isInfinite(defaultScoreIfIncorrect) || defaultScoreIfIncorrect > 0) {
-            throw new IllegalArgumentException("La note pour une réponse fausse doit être 0 ou négative (≤ 0). Valeur reçue : " + defaultScoreIfIncorrect);
-        }
+        validateScoreIfIncorrect(defaultScoreIfIncorrect);
         this.defaultScoreIfIncorrect = defaultScoreIfIncorrect;
     }
     public boolean isQuestionShuffle() { return questionShuffle; }
@@ -139,11 +112,11 @@ public class Evaluation {
     public boolean isAnswersShuffle() { return answersShuffle; }
     public void setAnswersShuffle(boolean answersShuffle) { this.answersShuffle = answersShuffle; }
     public int getColumnCount() { return columnCount; }
-    public void setColumnCount(int columnCount) { this.columnCount = columnCount; }
+    public void setColumnCount(int columnCount) { this.columnCount = columnCount > 0 ? columnCount : 1; }
     public boolean isDoubleSided() { return doubleSided; }
     public void setDoubleSided(boolean doubleSided) { this.doubleSided = doubleSided; }
     public List<Question> getQuestions() { return questions; }
-    public void setQuestions(List<Question> questions) { this.questions = questions; }
+    public void setQuestions(List<Question> questions) { this.questions = questions != null ? questions : new ArrayList<>(); }
     public String getGroupId() { return groupId; }
     public void setGroupId(String groupId) { this.groupId = groupId; }
     public String getUid() { return uid; }

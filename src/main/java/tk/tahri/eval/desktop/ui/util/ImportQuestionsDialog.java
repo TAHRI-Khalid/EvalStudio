@@ -36,14 +36,9 @@ public class ImportQuestionsDialog extends Dialog<ImportQuestionsDialog.ImportRe
             boolean applyDefaultScore
     ) {}
 
-    private static class QuestionSelectionItem {
-        private final Question question;
-        private final int originalIndex;
-        private final BooleanProperty selected = new SimpleBooleanProperty(false);
-
-        public QuestionSelectionItem(Question question, int originalIndex) {
-            this.question = question;
-            this.originalIndex = originalIndex;
+    private record QuestionSelectionItem(Question question, int originalIndex, BooleanProperty selected) {
+        QuestionSelectionItem(Question question, int originalIndex) {
+            this(question, originalIndex, new SimpleBooleanProperty(false));
         }
 
         public Question getQuestion() { return question; }
@@ -119,7 +114,7 @@ public class ImportQuestionsDialog extends Dialog<ImportQuestionsDialog.ImportRe
                 List<Question> selected = currentItems.stream()
                         .filter(QuestionSelectionItem::isSelected)
                         .map(QuestionSelectionItem::getQuestion)
-                        .collect(Collectors.toList());
+                        .toList();
 
                 boolean replace = rbReplace != null && rbReplace.isSelected();
                 boolean applyDefault = chkApplyDefaultBareme != null && chkApplyDefaultBareme.isSelected();

@@ -254,7 +254,7 @@ public class ImageUploadBox extends HBox {
             }
 
             double emptyW = (displayMode == DisplayMode.SQUARE) ? 68 : 90;
-            double emptyH = (displayMode == DisplayMode.SQUARE) ? 68 : 68;
+            double emptyH = 68;
 
             previewBox.setMinSize(emptyW, emptyH);
             previewBox.setPrefSize(emptyW, emptyH);
@@ -288,9 +288,5 @@ public class ImageUploadBox extends HBox {
 
     public boolean isRemoved() {
         return imageRemoved.get();
-    }
-
-    public boolean hasImage() {
-        return currentLoadedImage != null && !imageRemoved.get();
     }
 }

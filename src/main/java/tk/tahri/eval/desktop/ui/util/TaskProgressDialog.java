@@ -105,7 +105,7 @@ public class TaskProgressDialog {
         // Footer Cancel button
         btnCancel = new Button("Annuler");
         btnCancel.setStyle("-fx-background-color: #ffffff; -fx-border-color: #cbd5e1; -fx-border-radius: 6px; -fx-background-radius: 6px; -fx-padding: 6 16; -fx-cursor: hand; -fx-font-size: 12px;");
-        btnCancel.setOnAction(e -> handleCancel());
+        btnCancel.setOnAction(_ -> handleCancel());
 
         HBox footerBox = new HBox(btnCancel);
         footerBox.setAlignment(Pos.CENTER_RIGHT);
@@ -118,7 +118,8 @@ public class TaskProgressDialog {
         Scene scene = new Scene(root);
         try {
             scene.getStylesheets().add(getClass().getResource("/css/style.css").toExternalForm());
-        } catch (Exception ignored) {
+        } catch (Exception _) {
+            // Feuille de style optionnelle
         }
 
         stage.setScene(scene);
@@ -149,10 +150,6 @@ public class TaskProgressDialog {
         if (onCancelAction != null) {
             onCancelAction.run();
         }
-    }
-
-    public boolean isCancelled() {
-        return cancelled;
     }
 
     public void update(TaskProgress progress) {

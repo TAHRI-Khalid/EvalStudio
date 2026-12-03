@@ -12,7 +12,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tk.tahri.eval.desktop.config.AppContext;
 import tk.tahri.eval.desktop.model.Group;
-import tk.tahri.eval.desktop.model.Evaluation;
 
 import java.net.URL;
 import java.util.ResourceBundle;
@@ -24,14 +23,12 @@ public class GroupWorkspaceViewController implements Initializable {
     @FXML private TabPane workspaceTabPane;
     @FXML private Tab tabStudents;
     @FXML private Tab tabEvaluations;
-    @FXML private Tab tabCorrection;
 
     private final AppContext applicationContext;
     private final MainLayoutController mainLayoutController;
 
     private StudentsViewController studentsController;
     private EvaluationsViewController evaluationsController;
-    private CorrectionViewController correctionController;
     private Group currentGroup;
 
     public GroupWorkspaceViewController(AppContext applicationContext,
@@ -48,7 +45,6 @@ public class GroupWorkspaceViewController implements Initializable {
     private void setupTabs() {
         tabStudents.setGraphic(new FontIcon(Feather.USERS));
         tabEvaluations.setGraphic(new FontIcon(Feather.FILE_TEXT));
-        tabCorrection.setGraphic(new FontIcon(Feather.CHECK_CIRCLE));
 
         try {
             FXMLLoader sLoader = new FXMLLoader(getClass().getResource("/views/students-view.fxml"));
@@ -63,13 +59,7 @@ public class GroupWorkspaceViewController implements Initializable {
             this.evaluationsController = eLoader.getController();
             tabEvaluations.setContent(eNode);
 
-            FXMLLoader cLoader = new FXMLLoader(getClass().getResource("/views/correction-view.fxml"));
-            cLoader.setControllerFactory(applicationContext::getBean);
-            Node cNode = cLoader.load();
-            this.correctionController = cLoader.getController();
-            tabCorrection.setContent(cNode);
-
-            workspaceTabPane.getSelectionModel().selectedItemProperty().addListener((obs, oldTab, newTab) -> {
+            workspaceTabPane.getSelectionModel().selectedItemProperty().addListener((_, _, newTab) -> {
                 if (currentGroup == null) return;
                 if (newTab == tabStudents && studentsController != null) {
                     studentsController.loadStudents(currentGroup.getId());
@@ -80,16 +70,6 @@ public class GroupWorkspaceViewController implements Initializable {
                     evaluationsController.loadEvaluations(currentGroup.getId());
                     if (mainLayoutController != null) {
                         mainLayoutController.clearActiveEvaluation();
-                    }
-                } else if (newTab == tabCorrection && correctionController != null) {
-                    correctionController.loadEvaluationsForGroup(currentGroup.getId());
-                    if (mainLayoutController != null) {
-                        Evaluation sel = correctionController.getSelectedEvaluation();
-                        if (sel != null) {
-                            mainLayoutController.setActiveEvaluation(sel);
-                        } else {
-                            mainLayoutController.clearActiveEvaluation();
-                        }
                     }
                 }
             });
@@ -106,22 +86,13 @@ public class GroupWorkspaceViewController implements Initializable {
         if (evaluationsController != null) {
             evaluationsController.setGroup(group);
         }
-        if (correctionController != null) {
-            correctionController.setGroup(group);
-        }
-    }
-
-    public Group getCurrentGroup() {
-        return currentGroup;
     }
 
     public void selectTab(int tabIndex) {
         if (tabIndex >= 0 && tabIndex < workspaceTabPane.getTabs().size()) {
             workspaceTabPane.getSelectionModel().select(tabIndex);
-            if (tabIndex == 0 || tabIndex == 1) {
-                if (mainLayoutController != null) {
-                    mainLayoutController.clearActiveEvaluation();
-                }
+            if (mainLayoutController != null) {
+                mainLayoutController.clearActiveEvaluation();
             }
         }
     }
@@ -129,18 +100,5 @@ public class GroupWorkspaceViewController implements Initializable {
     public void selectGroupAndTab(Group group, int tabIndex) {
         setGroup(group);
         selectTab(tabIndex);
-        if (tabIndex == 0 || tabIndex == 1) {
-            if (mainLayoutController != null) {
-                mainLayoutController.clearActiveEvaluation();
-            }
-        }
-    }
-
-    public void selectGroupAndEvaluation(Group group, String evalId) {
-        setGroup(group);
-        selectTab(2); // Onglet Correction & Résultats
-        if (correctionController != null) {
-            correctionController.selectGroupAndEvaluation(group != null ? group.getId() : null, evalId);
-        }
     }
 }

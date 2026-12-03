@@ -1,5 +1,6 @@
 package tk.tahri.eval.desktop.document.entities.blueprint;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import tk.tahri.eval.desktop.model.Question;
 
@@ -33,14 +34,12 @@ public class BlueprintQuestion {
         this.state = QuestionState.EMPTY;
     }
 
+    @JsonIgnore
     public double getScore() {
-        if (state == null) {
-            return scoreIfEmpty;
-        }
         return switch (state) {
             case CORRECT -> this.scoreIfCorrect;
-            case EMPTY -> this.scoreIfEmpty;
             case INCORRECT -> this.scoreIfIncorrect;
+            case null, default -> this.scoreIfEmpty;
         };
     }
 
@@ -52,18 +51,6 @@ public class BlueprintQuestion {
             return;
         }
         boolean allMatch = this.blueprintAnswers.stream().allMatch(a -> a.correct == a.response);
-        if (allMatch) {
-            this.state = QuestionState.CORRECT;
-        } else {
-            this.state = QuestionState.INCORRECT;
-        }
-    }
-
-    public void initialisation() {
-        this.corrected = false;
-        this.state = QuestionState.EMPTY;
-        for (var blueprintAnswer : blueprintAnswers) {
-            blueprintAnswer.response = false;
-        }
+        this.state = allMatch ? QuestionState.CORRECT : QuestionState.INCORRECT;
     }
 }

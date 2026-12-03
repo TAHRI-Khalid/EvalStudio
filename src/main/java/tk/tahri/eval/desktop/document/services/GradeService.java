@@ -16,9 +16,10 @@ import tk.tahri.eval.desktop.model.Question;
 import tk.tahri.eval.desktop.repository.EvaluationRepository;
 
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 public class GradeService {
@@ -43,9 +44,19 @@ public class GradeService {
     }
 
     private StudentDetails toDetails(BlueprintPaperAssessment assessment, Evaluation evaluation) {
-        return buildDetails(assessment.student, assessment.blueprintPages.stream()
+        List<BlueprintQuestion> questions = extractQuestions(assessment);
+        return buildDetails(assessment.student, questions, evaluation);
+    }
+
+    private static List<BlueprintQuestion> extractQuestions(BlueprintPaperAssessment assessment) {
+        if (assessment == null || assessment.blueprintPages == null) {
+            return List.of();
+        }
+        return assessment.blueprintPages.stream()
+                .filter(Objects::nonNull)
+                .filter(p -> p.blueprintQuestions != null)
                 .flatMap(p -> p.blueprintQuestions.stream())
-                .toList(), evaluation);
+                .toList();
     }
 
     private StudentDetails buildDetails(AssessmentStudent student, List<BlueprintQuestion> questions, Evaluation evaluation) {
@@ -66,11 +77,10 @@ public class GradeService {
 
     public double getQuestionScore(BlueprintQuestion q, Evaluation evaluation) {
         if (evaluation != null && evaluation.sameScore()) {
-            QuestionState state = q.state != null ? q.state : QuestionState.EMPTY;
-            return switch (state) {
+            return switch (q.state) {
                 case CORRECT -> evaluation.defaultScoreIfCorrect();
-                case EMPTY -> evaluation.defaultScoreIfEmpty();
                 case INCORRECT -> evaluation.defaultScoreIfIncorrect();
+                case null, default -> evaluation.defaultScoreIfEmpty();
             };
         }
         return q.getScore();
@@ -84,17 +94,11 @@ public class GradeService {
         List<BlueprintPaperAssessment> assessments =
                 blueprintPaperAssessmentRepository.findByGroupIdAndEvaluationId(groupId, evaluationId);
         List<StudentGrade> students = assessments.stream()
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .map(a -> this.toGrade(a, evaluation))
-                .sorted((s1, s2) -> {
-                    String n1 = s1.lastName() != null ? s1.lastName() : "";
-                    String n2 = s2.lastName() != null ? s2.lastName() : "";
-                    int cmp = n1.compareToIgnoreCase(n2);
-                    if (cmp != 0) return cmp;
-                    String p1 = s1.firstName() != null ? s1.firstName() : "";
-                    String p2 = s2.firstName() != null ? s2.firstName() : "";
-                    return p1.compareToIgnoreCase(p2);
-                })
+                .sorted(Comparator
+                        .comparing((StudentGrade s) -> Objects.requireNonNullElse(s.lastName(), ""), String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(s -> Objects.requireNonNullElse(s.firstName(), ""), String.CASE_INSENSITIVE_ORDER))
                 .toList();
         List<QuestionStatistics> questionStats = computeQuestionStatistics(evaluation, assessments);
         double totalMaxScore = computeTotalMaxScore(evaluation);
@@ -115,17 +119,13 @@ public class GradeService {
 
     public List<QuestionStatistics> computeQuestionStatistics(Evaluation evaluation, List<BlueprintPaperAssessment> assessments) {
         if (evaluation.getQuestions() == null || evaluation.getQuestions().isEmpty()) {
-            return Collections.emptyList();
+            return List.of();
         }
 
-        List<BlueprintQuestion> allCorrectedBlueprintQuestions = assessments.stream()
-                .flatMap(a -> a.blueprintPages.stream())
-                .flatMap(p -> p.blueprintQuestions.stream())
-                .filter(bq -> bq.corrected)
-                .toList();
-
-        Map<String, List<BlueprintQuestion>> bqByQuestionId = allCorrectedBlueprintQuestions.stream()
-                .filter(bq -> bq.id != null)
+        Map<String, List<BlueprintQuestion>> bqByQuestionId = assessments.stream()
+                .filter(Objects::nonNull)
+                .flatMap(a -> extractQuestions(a).stream())
+                .filter(bq -> bq.corrected && bq.id != null)
                 .collect(Collectors.groupingBy(bq -> bq.id));
 
         List<QuestionStatistics> result = new ArrayList<>();
@@ -134,17 +134,19 @@ public class GradeService {
         for (int i = 0; i < modelQuestions.size(); i++) {
             Question q = modelQuestions.get(i);
             int questionNumber = i + 1;
-            List<BlueprintQuestion> answersForQ = bqByQuestionId.getOrDefault(q.id(), Collections.emptyList());
+            List<BlueprintQuestion> answersForQ = bqByQuestionId.getOrDefault(q.id(), List.of());
 
-            long correctCount = answersForQ.stream()
-                    .filter(bq -> bq.state == QuestionState.CORRECT)
-                    .count();
-            long emptyCount = answersForQ.stream()
-                    .filter(bq -> bq.state == QuestionState.EMPTY)
-                    .count();
-            long incorrectCount = answersForQ.stream()
-                    .filter(bq -> bq.state == QuestionState.INCORRECT)
-                    .count();
+            long correctCount = 0;
+            long emptyCount = 0;
+            long incorrectCount = 0;
+            for (BlueprintQuestion bq : answersForQ) {
+                switch (bq.state) {
+                    case CORRECT -> correctCount++;
+                    case EMPTY -> emptyCount++;
+                    case INCORRECT -> incorrectCount++;
+                    case null -> { }
+                }
+            }
 
             long totalEvaluated = correctCount + emptyCount + incorrectCount;
             double successRate = totalEvaluated > 0
@@ -154,7 +156,7 @@ public class GradeService {
             result.add(new QuestionStatistics(
                     q.id(),
                     questionNumber,
-                    q.content() != null ? q.content() : "",
+                    Objects.requireNonNullElse(q.content(), ""),
                     correctCount,
                     emptyCount,
                     incorrectCount,
@@ -167,12 +169,11 @@ public class GradeService {
     }
 
     private StudentGrade toGrade(BlueprintPaperAssessment assessment, Evaluation evaluation) {
-        List<BlueprintQuestion> questions = assessment.blueprintPages.stream()
-                .flatMap(p -> p.blueprintQuestions.stream())
-                .toList();
+        List<BlueprintQuestion> questions = extractQuestions(assessment);
         long correctedQuestions = questions.stream().filter(q -> q.corrected).count();
-        int correctedPages = (int) assessment.blueprintPages.stream().filter(p -> p.corrected).count();
-        int totalPages = assessment.blueprintPages.size();
+        var pages = Objects.requireNonNullElse(assessment.blueprintPages, List.<tk.tahri.eval.desktop.document.entities.blueprint.BlueprintPage>of());
+        int correctedPages = (int) pages.stream().filter(p -> p != null && p.corrected).count();
+        int totalPages = pages.size();
         double score = questions.stream()
                 .filter(q -> q.corrected)
                 .mapToDouble(q -> getQuestionScore(q, evaluation))
@@ -192,14 +193,10 @@ public class GradeService {
                 totalPages > 0 && correctedPages == totalPages);
     }
 
-    public StudentGrade toGrade(BlueprintPaperAssessment assessment) {
-        return toGrade(assessment, null);
-    }
-
     private GradeStatistics computeStatistics(List<StudentGrade> students) {
         List<Double> scores = students.stream()
                 .map(StudentGrade::score)
-                .filter(s -> s != null)
+                .filter(Objects::nonNull)
                 .sorted()
                 .toList();
         if (scores.isEmpty()) {

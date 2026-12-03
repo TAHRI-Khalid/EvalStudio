@@ -13,10 +13,6 @@ public interface BlueprintPaperAssessmentRepository {
 
     Optional<BlueprintPaperAssessment> findById(String id);
 
-    List<BlueprintPaperAssessment> findAll();
-
-    void deleteById(String id);
-
     Optional<BlueprintPaperAssessment> findByIdAndGroupId(String id, String groupId);
 
     List<BlueprintPaperAssessment> findByGroupIdAndEvaluationId(String groupId, String evaluationId);
@@ -24,6 +20,4 @@ public interface BlueprintPaperAssessmentRepository {
     long deleteByGroupIdAndEvaluationId(String groupId, String evaluationId);
 
     long deleteByEvaluationId(String evaluationId);
-
-    long deleteByGroupId(String groupId);
 }

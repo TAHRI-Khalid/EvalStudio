@@ -12,7 +12,6 @@ import java.io.File;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -24,11 +23,11 @@ public final class ImageUtils {
 
     private static final Logger log = LoggerFactory.getLogger(ImageUtils.class);
 
-    public static final List<String> SUPPORTED_EXTENSIONS_GLOB = Arrays.asList(
+    public static final List<String> SUPPORTED_EXTENSIONS_GLOB = List.of(
             "*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif"
     );
 
-    public static final List<String> SUPPORTED_EXTENSIONS_RAW = Arrays.asList(
+    public static final List<String> SUPPORTED_EXTENSIONS_RAW = List.of(
             "png", "jpg", "jpeg", "webp", "bmp", "gif"
     );
 
@@ -61,8 +60,7 @@ public final class ImageUtils {
     /**
      * Charge une image de façon robuste avec mécanisme de secours :
      * 1) JavaFX InputStream direct
-     * 2) ImageIO
-     * 3) OpenCV (WebP / formats spécifiques)
+     * 2) ImageIO + TwelveMonkeys (WebP / formats étendus)
      */
     public static Image loadImage(File file) {
         if (file == null || !file.exists()) {
@@ -79,7 +77,7 @@ public final class ImageUtils {
             log.debug("Lecture directe JavaFX échouée pour {} : {}", file.getName(), ex.getMessage());
         }
 
-        // 2. Bascule sur ImageIO et OpenCV
+        // 2. Bascule sur ImageIO (incluant le plugin Java pur WebP)
         BufferedImage bi = readBufferedImage(file);
         if (bi != null) {
             try {
@@ -101,14 +99,14 @@ public final class ImageUtils {
     }
 
     /**
-     * Décode un fichier image en BufferedImage avec secours OpenCV pour les formats étendus (WebP...).
+     * Décode un fichier image en BufferedImage via ImageIO (incluant WebP via TwelveMonkeys).
      */
     public static BufferedImage readBufferedImage(File file) {
         if (file == null || !file.exists()) {
             return null;
         }
 
-        // Essai ImageIO standard
+        // Essai ImageIO (incluant les plugins enregistrés comme TwelveMonkeys WebP)
         try {
             BufferedImage image = ImageIO.read(file);
             if (image != null) {
@@ -116,22 +114,6 @@ public final class ImageUtils {
             }
         } catch (Exception ex) {
             log.debug("ImageIO.read échoué pour {} : {}", file.getName(), ex.getMessage());
-        }
-
-        // Essai via OpenCV (WebP, etc.)
-        try {
-            org.opencv.core.Mat mat = org.opencv.imgcodecs.Imgcodecs.imread(file.getAbsolutePath());
-            if (mat != null && !mat.empty()) {
-                org.opencv.core.MatOfByte mob = new org.opencv.core.MatOfByte();
-                org.opencv.imgcodecs.Imgcodecs.imencode(".png", mat, mob);
-                BufferedImage image = ImageIO.read(new java.io.ByteArrayInputStream(mob.toArray()));
-                mat.release();
-                if (image != null) {
-                    return image;
-                }
-            }
-        } catch (Throwable t) {
-            log.debug("Décodage OpenCV échoué pour {} : {}", file.getName(), t.getMessage());
         }
 
         return null;

@@ -44,7 +44,6 @@ public class SettingsViewController implements Initializable {
 
     // Préférences d'affichage & exports
     @FXML private ComboBox<String> comboEvalViewMode;
-    @FXML private ComboBox<String> comboCorrectionViewMode;
     @FXML private TextField txtExportDir;
 
     // Base de données locale H2 & Sauvegardes
@@ -56,8 +55,8 @@ public class SettingsViewController implements Initializable {
     @FXML private Button btnImportBackup;
 
     // Vision Optique & IA
-    @FXML private Label lblOpenCvBadge;
-    @FXML private Label lblOpenCvVersion;
+    @FXML private Label lblVisionBadge;
+    @FXML private Label lblVisionVersion;
     @FXML private Label lblOnnxBadge;
     @FXML private Label lblOnnxSize;
     @FXML private Label lblOnnxPath;
@@ -69,7 +68,6 @@ public class SettingsViewController implements Initializable {
     @FXML private ProgressBar progressMemory;
     @FXML private Label lblMemoryDetails;
 
-    private final MainLayoutController mainLayoutController;
     private final AppPreferences appPreferences;
     private final NotificationService notificationService;
     private final GroupService groupService;
@@ -78,13 +76,11 @@ public class SettingsViewController implements Initializable {
 
     private final String modelPath;
 
-    public SettingsViewController(MainLayoutController mainLayoutController,
-                                  AppPreferences appPreferences,
+    public SettingsViewController(AppPreferences appPreferences,
                                   NotificationService notificationService,
                                   GroupService groupService,
                                   CheckboxClassifier checkboxClassifier,
                                   BackupService backupService) {
-        this.mainLayoutController = mainLayoutController;
         this.appPreferences = appPreferences;
         this.notificationService = notificationService;
         this.groupService = groupService;
@@ -115,18 +111,6 @@ public class SettingsViewController implements Initializable {
                 if (newVal != null) {
                     AppPreferences.ViewMode mode = newVal.equals(MODE_GRID) ? AppPreferences.ViewMode.GRID : AppPreferences.ViewMode.LIST;
                     appPreferences.setEvaluationsViewMode(mode);
-                }
-            });
-        }
-
-        if (comboCorrectionViewMode != null) {
-            comboCorrectionViewMode.setItems(FXCollections.observableArrayList(MODE_GRID, MODE_LIST));
-            boolean isGrid = (appPreferences.getCorrectionViewMode() == AppPreferences.ViewMode.GRID);
-            comboCorrectionViewMode.setValue(isGrid ? MODE_GRID : MODE_LIST);
-            comboCorrectionViewMode.valueProperty().addListener((obs, oldVal, newVal) -> {
-                if (newVal != null) {
-                    AppPreferences.ViewMode mode = newVal.equals(MODE_GRID) ? AppPreferences.ViewMode.GRID : AppPreferences.ViewMode.LIST;
-                    appPreferences.setCorrectionViewMode(mode);
                 }
             });
         }
@@ -166,20 +150,13 @@ public class SettingsViewController implements Initializable {
     }
 
     private void refreshAiCard() {
-        // OpenCV
-        try {
-            String cvVer = org.opencv.core.Core.VERSION;
-            if (lblOpenCvVersion != null) lblOpenCvVersion.setText("v" + cvVer + " (Bibliothèque native active)");
-            if (lblOpenCvBadge != null) {
-                lblOpenCvBadge.setText("✓ Opérationnel");
-                lblOpenCvBadge.setStyle("-fx-background-color: #e6f4ea; -fx-text-fill: #137333;");
-            }
-        } catch (Throwable t) {
-            if (lblOpenCvVersion != null) lblOpenCvVersion.setText("Erreur d'initialisation");
-            if (lblOpenCvBadge != null) {
-                lblOpenCvBadge.setText("✗ Indisponible");
-                lblOpenCvBadge.setStyle("-fx-background-color: #fce8e6; -fx-text-fill: #c5221f;");
-            }
+        // Moteur Vision Java pur
+        if (lblVisionVersion != null) {
+            lblVisionVersion.setText("Java " + Runtime.version().feature() + " pur (sans bibliothèque native OpenCV)");
+        }
+        if (lblVisionBadge != null) {
+            lblVisionBadge.setText("✓ Opérationnel");
+            lblVisionBadge.setStyle("-fx-background-color: #e6f4ea; -fx-text-fill: #137333;");
         }
 
         // ONNX
@@ -247,11 +224,6 @@ public class SettingsViewController implements Initializable {
     }
 
     @FXML
-    public void onBackupDatabase() {
-        onExportBackup();
-    }
-
-    @FXML
     public void onExportBackup() {
         FileChooser fileChooser = new FileChooser();
         fileChooser.setTitle("Exporter une sauvegarde complète");
@@ -290,14 +262,14 @@ public class SettingsViewController implements Initializable {
 
         progressDialog.setOnCancel(() -> task.cancel(true));
 
-        task.setOnCancelled(e -> {
+        task.setOnCancelled(_ -> {
             progressDialog.close();
             if (btnExportBackup != null) btnExportBackup.setDisable(false);
             if (btnImportBackup != null) btnImportBackup.setDisable(false);
             notificationService.showWarning("Exportation annulée", "L'exportation a été interrompue par l'utilisateur.");
         });
 
-        task.setOnFailed(e -> {
+        task.setOnFailed(_ -> {
             progressDialog.close();
             if (btnExportBackup != null) btnExportBackup.setDisable(false);
             if (btnImportBackup != null) btnImportBackup.setDisable(false);
@@ -306,9 +278,9 @@ public class SettingsViewController implements Initializable {
             notificationService.showError("Erreur d'exportation", ex != null ? ex.getMessage() : "Une erreur inconnue est survenue.");
         });
 
-        task.setOnSucceeded(e -> {
+        task.setOnSucceeded(_ -> {
             javafx.animation.PauseTransition pause = new javafx.animation.PauseTransition(javafx.util.Duration.millis(350));
-            pause.setOnFinished(ev -> {
+            pause.setOnFinished(_ -> {
                 progressDialog.close();
                 if (btnExportBackup != null) btnExportBackup.setDisable(false);
                 if (btnImportBackup != null) btnImportBackup.setDisable(false);
@@ -349,13 +321,20 @@ public class SettingsViewController implements Initializable {
                 ? manifest.createdAt().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
                 : "Inconnue";
 
-        String confirmationMsg = "Détails de la sauvegarde sélectionnée :\n"
-                + "• Date de création : " + dateFormatted + "\n"
-                + "• Documents & médias : " + manifest.totalFiles() + " fichiers (" + BackupService.formatSize(manifest.uncompressedSizeBytes()) + " décompressés)\n"
-                + "• Groupes d'étudiants : " + manifest.activeGroupsCount() + "\n\n"
-                + "Attention : Cette opération va remplacer l'ensemble de vos données actuelles (base de données H2, scans, corrections et images). "
-                + "L'application va restaurer les données puis redémarrer automatiquement pour charger la nouvelle base.\n\n"
-                + "Voulez-vous procéder à la restauration ?";
+        String confirmationMsg = """
+                Détails de la sauvegarde sélectionnée :
+                • Date de création : %s
+                • Documents & médias : %d fichiers (%s décompressés)
+                • Groupes d'étudiants : %d
+
+                Attention : Cette opération va remplacer l'ensemble de vos données actuelles (base de données H2, scans, corrections et images). L'application va restaurer les données puis redémarrer automatiquement pour charger la nouvelle base.
+
+                Voulez-vous procéder à la restauration ?""".formatted(
+                dateFormatted,
+                manifest.totalFiles(),
+                BackupService.formatSize(manifest.uncompressedSizeBytes()),
+                manifest.activeGroupsCount()
+        );
 
         boolean confirmed = notificationService.confirm(
                 "Confirmation de restauration",
@@ -390,7 +369,7 @@ public class SettingsViewController implements Initializable {
             }
         };
 
-        task.setOnFailed(e -> {
+        task.setOnFailed(_ -> {
             progressDialog.close();
             if (btnExportBackup != null) btnExportBackup.setDisable(false);
             if (btnImportBackup != null) btnImportBackup.setDisable(false);
@@ -400,7 +379,7 @@ public class SettingsViewController implements Initializable {
                     ex != null ? ex.getMessage() : "Une erreur inconnue est survenue.");
         });
 
-        task.setOnSucceeded(e -> {
+        task.setOnSucceeded(_ -> {
             progressDialog.close();
             Alert alert = new Alert(Alert.AlertType.INFORMATION);
             alert.setTitle("Restauration réussie");
@@ -417,15 +396,15 @@ public class SettingsViewController implements Initializable {
 
     @FXML
     public void onTestAi() {
-        boolean openCvOk = false;
-        String openCvMsg = "";
+        boolean visionOk = false;
+        String visionMsg = "";
         try {
-            tk.tahri.eval.desktop.config.OpenCvConfig.ensureLoaded();
-            org.opencv.core.Mat m = org.opencv.core.Mat.eye(3, 3, org.opencv.core.CvType.CV_8UC1);
-            openCvOk = (m.rows() == 3);
-            openCvMsg = "OpenCV " + org.opencv.core.Core.VERSION;
+            var testImg = new tk.tahri.eval.desktop.document.vision.GrayImage(8, 8, new byte[64]);
+            var blurred = tk.tahri.eval.desktop.document.vision.VisionOps.gaussianBlur5x5(testImg);
+            visionOk = (blurred.width() == 8 && blurred.height() == 8);
+            visionMsg = "Moteur Vision Java " + Runtime.version().feature() + " pur";
         } catch (Throwable t) {
-            openCvMsg = t.getMessage();
+            visionMsg = t.getMessage();
         }
 
         boolean onnxOk = (checkboxClassifier != null && checkboxClassifier.isReady());
@@ -434,12 +413,12 @@ public class SettingsViewController implements Initializable {
             onnxOk = onnxFile.exists() && onnxFile.length() > 0;
         }
 
-        if (openCvOk && onnxOk) {
+        if (visionOk && onnxOk) {
             notificationService.showSuccess("Auto-diagnostic réussi",
-                    "Tous les moteurs sont opérationnels :\n• " + openCvMsg + "\n• Modèle ONNX opérationnel");
+                    "Tous les moteurs sont opérationnels :\n• " + visionMsg + "\n• Modèle ONNX opérationnel");
         } else {
             notificationService.showWarning("Diagnostic incomplet",
-                    "OpenCV : " + (openCvOk ? "OK" : "Échec (" + openCvMsg + ")") + "\nONNX : " + (onnxOk ? "OK" : "Fichier manquant"));
+                    "Vision : " + (visionOk ? "OK" : "Échec (" + visionMsg + ")") + "\nONNX : " + (onnxOk ? "OK" : "Fichier manquant"));
         }
         refreshAiCard();
     }
@@ -449,12 +428,5 @@ public class SettingsViewController implements Initializable {
         System.gc();
         refreshMemoryInfo();
         notificationService.showInfo("Mémoire optimisée", "La mémoire vive inutilisée a été libérée.");
-    }
-
-    @FXML
-    public void onBack() {
-        if (mainLayoutController != null) {
-            mainLayoutController.navigateBack();
-        }
     }
 }

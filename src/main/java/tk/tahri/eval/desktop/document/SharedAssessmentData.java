@@ -75,13 +75,14 @@ public class SharedAssessmentData extends Document {
             headerHeight += informationHeight;
 
             var groupPlace = new Place(Setting.margin, yOffset - headerHeight, headerContentWidth / 3);
-            drawParagraph(canvas, "Groupe : " + (group.name() != null ? group.name() : ""), groupPlace, TextAlign.CENTER, Setting.fontSize);
+            float hGroup = drawParagraph(canvas, "Groupe : " + Objects.requireNonNullElse(group.name(), ""), groupPlace, TextAlign.CENTER, Setting.fontSize);
 
             var durationPlace = new Place(Setting.margin + headerContentWidth / 3, yOffset - headerHeight, headerContentWidth / 3);
-            drawParagraph(canvas, "Durée : " + durationToString(durationMinutes()), durationPlace, TextAlign.CENTER, Setting.fontSize);
+            float hDuration = drawParagraph(canvas, "Durée : " + durationToString(durationMinutes()), durationPlace, TextAlign.CENTER, Setting.fontSize);
 
             var namePlace = new Place(Setting.margin + (headerContentWidth * 2) / 3, yOffset - headerHeight, headerContentWidth / 3);
-            headerHeight += drawParagraph(canvas, "Nom : " + student.fullName(), namePlace, TextAlign.CENTER, Setting.fontSize);
+            float hName = drawParagraph(canvas, "Nom : " + student.fullName(), namePlace, TextAlign.CENTER, Setting.fontSize);
+            headerHeight += Math.max(hGroup, Math.max(hDuration, hName));
 
             if (evaluation.sameScore()) {
                 var str = "Réponse correcte : %s   |   Pas de Réponse : %s   |   Réponse incorrecte : %s".formatted(
@@ -120,7 +121,7 @@ public class SharedAssessmentData extends Document {
 
     public BlueprintQuestion drawQuestion(PDPageContentStream canvas, int questionNumber, Question question, Place place) {
         var blueprintQuestion = new BlueprintQuestion(question, questionNumber);
-        if (evaluation != null && evaluation.sameScore()) {
+        if (evaluation.sameScore()) {
             blueprintQuestion.scoreIfCorrect = evaluation.defaultScoreIfCorrect();
             blueprintQuestion.scoreIfEmpty = evaluation.defaultScoreIfEmpty();
             blueprintQuestion.scoreIfIncorrect = evaluation.defaultScoreIfIncorrect();
@@ -158,13 +159,14 @@ public class SharedAssessmentData extends Document {
             final var r = Setting.checkBox / 2;
             var checkboxMargin = Setting.checkBox;
             if (question.answers() != null) {
+                boolean isMultiChoice = question.answers().stream().filter(a -> a.correct()).count() > 1;
                 for (var answer : question.answers()) {
                     var x = place.x() + checkboxMargin;
                     var y = place.y() - questionHeight;
                     var paragraphPlace = new Place(x + checkboxMargin, y, place.width() - (checkboxMargin * 2));
 
                     if (Objects.nonNull(blueprintQuestion)) {
-                        if (question.answers().stream().filter(a -> a.correct()).count() > 1) {
+                        if (isMultiChoice) {
                             drawCheckBox(canvas, x, y - Setting.fontSize, r);
                         } else {
                             drawCircle(canvas, x, y - Setting.fontSize, r, 0.8f);

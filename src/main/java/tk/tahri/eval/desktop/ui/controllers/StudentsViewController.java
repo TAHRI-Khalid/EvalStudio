@@ -35,11 +35,6 @@ public class StudentsViewController implements Initializable {
     @FXML private Button btnImportExcel;
     @FXML private Button btnNewStudent;
 
-    // Notification Inline
-    @FXML private HBox inlineNotificationBox;
-    @FXML private FontIcon inlineNotificationIcon;
-    @FXML private Label lblInlineNotification;
-
     // Informations et Export
     @FXML private Label lblHeaderStudentCount;
     @FXML private Label lblStudentCount;
@@ -56,18 +51,15 @@ public class StudentsViewController implements Initializable {
 
     private final GroupService groupService;
     private final NotificationService notificationService;
-    private final MainLayoutController mainLayoutController;
 
     private final ObservableList<Enrollment> studentList = FXCollections.observableArrayList();
     private final List<Enrollment> fullStudentList = new ArrayList<>();
     private Group currentGroup;
 
     public StudentsViewController(GroupService groupService,
-                                  NotificationService notificationService,
-                                  MainLayoutController mainLayoutController) {
+                                  NotificationService notificationService) {
         this.groupService = groupService;
         this.notificationService = notificationService;
-        this.mainLayoutController = mainLayoutController;
     }
 
     @Override
@@ -95,7 +87,9 @@ public class StudentsViewController implements Initializable {
         ));
 
         // Style badge du rôle
-        colRole.setCellFactory(col -> new TableCell<>() {
+        colRole.setCellFactory(_ -> new TableCell<>() {
+            private final Label badge = new Label();
+
             @Override
             protected void updateItem(String item, boolean empty) {
                 super.updateItem(item, empty);
@@ -103,10 +97,11 @@ public class StudentsViewController implements Initializable {
                     setText(null);
                     setGraphic(null);
                 } else {
-                    Label badge = new Label(item.equals("TEACHER") ? "Enseignant" : "Inscrit");
+                    badge.setText(item.equals("TEACHER") ? "Enseignant" : "Inscrit");
                     badge.setStyle(item.equals("TEACHER")
                             ? "-fx-background-color: #fee2e2; -fx-text-fill: #b91c1c; -fx-background-radius: 12px; -fx-padding: 2 10;"
                             : "-fx-background-color: #e6f7ec; -fx-text-fill: #1b8744; -fx-background-radius: 12px; -fx-padding: 2 10; -fx-font-weight: 600; -fx-font-size: 11px;");
+                    setText(null);
                     setGraphic(badge);
                     setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
                 }
@@ -114,7 +109,7 @@ public class StudentsViewController implements Initializable {
         });
 
         // Colonne Actions intégrée dans chaque ligne avec menu kebab
-        colActions.setCellFactory(col -> new TableCell<>() {
+        colActions.setCellFactory(_ -> new TableCell<>() {
             private final Button btnMenu = new Button();
 
             {
@@ -124,7 +119,7 @@ public class StudentsViewController implements Initializable {
                 btnMenu.setGraphic(kebabIcon);
                 btnMenu.setTooltip(new Tooltip("Actions"));
 
-                btnMenu.setOnMousePressed(e -> {
+                btnMenu.setOnMousePressed(_ -> {
                     int idx = getIndex();
                     if (idx >= 0 && idx < getTableView().getItems().size()) {
                         getTableView().getSelectionModel().select(idx);
@@ -133,11 +128,9 @@ public class StudentsViewController implements Initializable {
 
                 btnMenu.setOnAction(e -> {
                     e.consume();
-                    int idx = getIndex();
-                    if (idx < 0 || idx >= getTableView().getItems().size()) return;
-                    getTableView().getSelectionModel().select(idx);
-                    Enrollment item = getTableView().getItems().get(idx);
+                    Enrollment item = getTableRow() != null ? getTableRow().getItem() : null;
                     if (item == null) return;
+                    getTableView().getSelectionModel().select(getIndex());
 
                     ContextMenu menu = new ContextMenu();
 
@@ -168,9 +161,11 @@ public class StudentsViewController implements Initializable {
             @Override
             protected void updateItem(Void item, boolean empty) {
                 super.updateItem(item, empty);
-                if (empty || getIndex() < 0 || getIndex() >= getTableView().getItems().size()) {
+                if (empty || getTableRow() == null || getTableRow().getItem() == null) {
+                    setText(null);
                     setGraphic(null);
                 } else {
+                    setText(null);
                     setGraphic(btnMenu);
                     setAlignment(Pos.CENTER);
                 }
@@ -178,7 +173,7 @@ public class StudentsViewController implements Initializable {
         });
 
         // Double-clic sur une ligne pour modifier directement l'étudiant
-        studentsTable.setRowFactory(tv -> {
+        studentsTable.setRowFactory(_ -> {
             TableRow<Enrollment> row = new TableRow<>();
             row.setOnMouseClicked(event -> {
                 if (event.getClickCount() == 2 && (!row.isEmpty())) {
@@ -205,7 +200,7 @@ public class StudentsViewController implements Initializable {
 
     private void setupListeners() {
         if (searchField != null) {
-            searchField.textProperty().addListener((obs, oldVal, newVal) -> filterStudents(newVal));
+            searchField.textProperty().addListener((_, _, newVal) -> filterStudents(newVal));
         }
     }
 
@@ -214,26 +209,16 @@ public class StudentsViewController implements Initializable {
         if (group != null) {
             loadStudents(group.getId());
         } else {
+            if (studentsTable != null) studentsTable.getSelectionModel().clearSelection();
             studentList.clear();
             fullStudentList.clear();
             updateCountLabel(0);
         }
     }
 
-    public Group getCurrentGroup() {
-        return currentGroup;
-    }
-
-    public void selectGroup(String groupId) {
-        if (groupId == null) return;
-        Group g = groupService.getGroup(groupId);
-        if (g != null) {
-            setGroup(g);
-        }
-    }
-
     public void loadStudents(String groupId) {
         if (groupId == null) {
+            if (studentsTable != null) studentsTable.getSelectionModel().clearSelection();
             studentList.clear();
             fullStudentList.clear();
             updateCountLabel(0);
@@ -246,6 +231,9 @@ public class StudentsViewController implements Initializable {
     }
 
     private void filterStudents(String query) {
+        if (studentsTable != null) {
+            studentsTable.getSelectionModel().clearSelection();
+        }
         if (query == null || query.isBlank()) {
             studentList.setAll(fullStudentList);
         } else {
@@ -449,14 +437,6 @@ public class StudentsViewController implements Initializable {
                 log.error("Échec de l'exportation Excel", ex);
                 notificationService.showError("Erreur d'exportation", "Erreur lors de l'exportation : " + ex.getMessage());
             }
-        }
-    }
-
-    @FXML
-    public void hideInlineNotification() {
-        if (inlineNotificationBox != null) {
-            inlineNotificationBox.setVisible(false);
-            inlineNotificationBox.setManaged(false);
         }
     }
 }

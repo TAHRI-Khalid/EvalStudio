@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 
 import java.awt.Desktop;
 import java.io.File;
+import java.util.Locale;
 
 public class DesktopFileViewer {
 
@@ -19,7 +20,7 @@ public class DesktopFileViewer {
         // Toujours exécuter l'ouverture dans un thread d'arrière-plan pour ne jamais bloquer l'UI JavaFX
         Thread.startVirtualThread(() -> {
             try {
-                String os = System.getProperty("os.name", "").toLowerCase();
+                String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
                 log.info("Tentative d'ouverture du fichier {} sur OS: {}", file.getAbsolutePath(), os);
 
                 if (os.contains("linux")) {
@@ -41,7 +42,9 @@ public class DesktopFileViewer {
                                 .redirectError(ProcessBuilder.Redirect.DISCARD)
                                 .start();
                         return;
-                    } catch (Exception ignored) {}
+                    } catch (Exception _) {
+                        // Bascule sur Desktop API
+                    }
                 } else if (os.contains("windows")) {
                     try {
                         new ProcessBuilder("cmd", "/c", "start", "", file.getAbsolutePath())
@@ -49,7 +52,9 @@ public class DesktopFileViewer {
                                 .redirectError(ProcessBuilder.Redirect.DISCARD)
                                 .start();
                         return;
-                    } catch (Exception ignored) {}
+                    } catch (Exception _) {
+                        // Bascule sur Desktop API
+                    }
                 }
 
                 // Fallback générique

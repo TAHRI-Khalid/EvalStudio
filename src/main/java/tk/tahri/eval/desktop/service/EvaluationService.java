@@ -24,8 +24,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 public class EvaluationService {
 
@@ -54,8 +56,8 @@ public class EvaluationService {
         this.uploadDirPath = AppPaths.getUploadDir().toString();
     }
 
-    private <T> T runInTx(DatabaseManager.TransactionWork<T> work) {
-        return databaseManager != null ? databaseManager.inTransaction(work) : work.execute();
+    private <T> T runInTx(Supplier<T> work) {
+        return databaseManager != null ? databaseManager.inTransaction(work) : work.get();
     }
 
     private void runInTxVoid(Runnable work) {
@@ -86,20 +88,10 @@ public class EvaluationService {
         return evaluationRepository.save(evaluation);
     }
 
-    public Evaluation createEvaluation(String groupId, String designation) {
-        return createEvaluation(groupId, designation, Evaluation.TYPE_CONTROLE_CONTINU);
-    }
-
     public static void validateBareme(double scoreCorrect, double scoreEmpty, double scoreIncorrect) {
-        if (Double.isNaN(scoreCorrect) || Double.isInfinite(scoreCorrect) || scoreCorrect <= 0) {
-            throw new IllegalArgumentException("La note pour une réponse correcte doit être strictement positive (> 0). Valeur reçue : " + scoreCorrect);
-        }
-        if (Double.isNaN(scoreIncorrect) || Double.isInfinite(scoreIncorrect) || scoreIncorrect > 0) {
-            throw new IllegalArgumentException("La note pour une réponse fausse doit être 0 ou négative (≤ 0). Valeur reçue : " + scoreIncorrect);
-        }
-        if (Double.isNaN(scoreEmpty) || Double.isInfinite(scoreEmpty)) {
-            throw new IllegalArgumentException("La note pour « sans réponse » doit être un nombre valide.");
-        }
+        Evaluation.validateScoreIfCorrect(scoreCorrect);
+        Evaluation.validateScoreIfIncorrect(scoreIncorrect);
+        Evaluation.validateScoreIfEmpty(scoreEmpty);
     }
 
     public Evaluation saveEvaluation(Evaluation evaluation) {
@@ -143,30 +135,26 @@ public class EvaluationService {
 
     private void deleteEvaluationInternal(String evaluationId) {
         log.info("Suppression en cascade de l'évaluation {}", evaluationId);
+        purgeEvaluationProductionArtifacts(evaluationId, "Répertoire des artefacts supprimé : {}");
+        evaluationRepository.deleteById(evaluationId);
+    }
 
-        // 1. Suppression des copies / blueprints générés en base
+    private void purgeEvaluationProductionArtifacts(String evaluationId, String deletedDirLogMessage) {
         try {
             blueprintPaperAssessmentRepository.deleteByEvaluationId(evaluationId);
         } catch (Exception e) {
             log.warn("Erreur lors de la suppression des blueprints pour l'évaluation {}", evaluationId, e);
         }
-
-        // 2. Suppression des pages non corrigées en base
         try {
             uncorrectedPageRepository.deleteByEvaluationId(evaluationId);
         } catch (Exception e) {
             log.warn("Erreur lors de la suppression des pages non corrigées pour l'évaluation {}", evaluationId, e);
         }
-
-        // 3. Suppression de l'évaluation elle-même
-        evaluationRepository.deleteById(evaluationId);
-
-        // 4. Suppression des fichiers et dossiers d'artefacts sur le disque
         try {
             Path evalDir = Path.of(uploadDirPath, "evaluations", evaluationId);
             if (Files.exists(evalDir)) {
                 FileUtils.deleteDirectory(evalDir.toFile());
-                log.info("Répertoire des artefacts supprimé : {}", evalDir.toAbsolutePath());
+                log.info(deletedDirLogMessage, evalDir.toAbsolutePath());
             }
         } catch (Exception e) {
             log.warn("Impossible de supprimer le répertoire des artefacts pour l'évaluation {}", evaluationId, e);
@@ -183,7 +171,7 @@ public class EvaluationService {
         double si = (evaluation.isSameScore() && question != null) ? evaluation.getDefaultScoreIfIncorrect() : (question != null ? question.scoreIfIncorrect() : 0.0);
         validateBareme(sc, se, si);
 
-        List<Question> questions = new ArrayList<>(evaluation.getQuestions());
+        List<Question> questions = new ArrayList<>(Objects.requireNonNullElse(evaluation.getQuestions(), List.of()));
         question = new Question(
                 (question == null || question.id() == null || question.id().isBlank()) ? UUID.randomUUID().toString() : question.id(),
                 question != null ? question.content() : "",
@@ -355,11 +343,10 @@ public class EvaluationService {
 
     private double computeBlueprintQuestionScore(BlueprintQuestion q, Evaluation evaluation) {
         if (evaluation != null && evaluation.sameScore()) {
-            QuestionState state = q.state != null ? q.state : QuestionState.EMPTY;
-            return switch (state) {
+            return switch (q.state) {
                 case CORRECT -> evaluation.defaultScoreIfCorrect();
-                case EMPTY -> evaluation.defaultScoreIfEmpty();
                 case INCORRECT -> evaluation.defaultScoreIfIncorrect();
+                case null, default -> evaluation.defaultScoreIfEmpty();
             };
         }
         return q.getScore();
@@ -376,32 +363,8 @@ public class EvaluationService {
             return evaluation;
         }
 
-        // 1. Suppression des copies / blueprints générés en base
-        try {
-            blueprintPaperAssessmentRepository.deleteByEvaluationId(evaluationId);
-        } catch (Exception e) {
-            log.warn("Erreur lors de la suppression des blueprints pour l'évaluation {}", evaluationId, e);
-        }
+        purgeEvaluationProductionArtifacts(evaluationId, "Répertoire des artefacts de production supprimé : {}");
 
-        // 2. Suppression des pages non corrigées en base
-        try {
-            uncorrectedPageRepository.deleteByEvaluationId(evaluationId);
-        } catch (Exception e) {
-            log.warn("Erreur lors de la suppression des pages non corrigées pour l'évaluation {}", evaluationId, e);
-        }
-
-        // 3. Suppression des fichiers et dossiers de production sur le disque
-        try {
-            Path evalDir = Path.of(uploadDirPath, "evaluations", evaluationId);
-            if (Files.exists(evalDir)) {
-                FileUtils.deleteDirectory(evalDir.toFile());
-                log.info("Répertoire des artefacts de production supprimé : {}", evalDir.toAbsolutePath());
-            }
-        } catch (Exception e) {
-            log.warn("Impossible de supprimer le répertoire des artefacts pour l'évaluation {}", evaluationId, e);
-        }
-
-        // 4. Réinitialisation de l'état
         evaluation.setState(EvaluationState.CONCEPTION);
         return evaluationRepository.save(evaluation);
     }

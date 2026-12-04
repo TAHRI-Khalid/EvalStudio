@@ -35,8 +35,6 @@ public class SettingsViewController implements Initializable {
 
     private static final Logger log = LoggerFactory.getLogger(SettingsViewController.class);
 
-    @FXML private Label lblHeaderBadge;
-
     // Préférences d'exports
     @FXML private TextField txtExportDir;
 
@@ -86,7 +84,6 @@ public class SettingsViewController implements Initializable {
     @Override
     public void initialize(URL location, ResourceBundle resources) {
         String ver = AppVersion.getVersion();
-        if (lblHeaderBadge != null) lblHeaderBadge.setText(ver);
         if (lblAppVersion != null) lblAppVersion.setText("EvalStudio " + ver);
 
         setupPreferencesSection();

@@ -68,7 +68,7 @@ L'arborescence des sources est située dans `src/main/java/tk/tahri/eval/desktop
 │   ├── AppContext.java      Conteneur d'assemblage manuel (table immuable des contrôleurs JavaFX)
 │   ├── AppPaths.java        Résolution des dossiers OS (~/.local/share/evalstudio ou %APPDATA%) + ReentrantLock
 │   ├── AppPreferences.java  Stockage atomique des préférences utilisateur (properties + ReentrantReadWriteLock)
-│   └── AppVersion.java      Résolution dynamique de version (v0.3.0)
+│   └── AppVersion.java      Résolution dynamique de version (v0.3.1)
 ├── db/                      Couche persistance H2 JDBC pur
 │   ├── DatabaseManager.java Pool H2 (DataSource/AutoCloseable) et transactions via ScopedValue<Connection>
 │   ├── SchemaInitializer.java DDL CREATE TABLE IF NOT EXISTS rétrocompatible

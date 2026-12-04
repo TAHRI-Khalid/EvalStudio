@@ -8,20 +8,7 @@
             fx:controller="tk.tahri.eval.desktop.ui.controllers.SettingsViewController"
             fitToWidth="true" hbarPolicy="NEVER" styleClass="settings-scroll">
 
-    <VBox spacing="20" style="-fx-padding: 24 32 36 32;" maxWidth="1200">
-
-        <!-- En-tête de la page -->
-        <HBox alignment="CENTER_LEFT" spacing="16">
-            <VBox spacing="3" HBox.hgrow="ALWAYS">
-                <HBox alignment="CENTER_LEFT" spacing="10">
-                    <Label text="Paramètres &amp; Environnement" styleClass="page-title"/>
-                    <Label fx:id="lblHeaderBadge" text="v0.3.0" styleClass="tag-badge"
-                           style="-fx-background-color: -color-accent-subtle; -fx-text-fill: -color-accent-emphasis;"/>
-                </HBox>
-                <Label text="Configuration de l'application, gestion des données locales et diagnostic du système"
-                       styleClass="page-subtitle"/>
-            </VBox>
-        </HBox>
+    <VBox spacing="20" style="-fx-padding: 16 24 32 24;" maxWidth="1200">
 
         <!-- Grille responsive 2 colonnes -->
         <GridPane hgap="20" vgap="20">

@@ -1,6 +1,6 @@
 ﻿param (
     [string]$PackageType = "msi",
-    [string]$AppVersion = "0.3.0"
+    [string]$AppVersion = "0.3.1"
 )
 
 $ErrorActionPreference = "Stop"

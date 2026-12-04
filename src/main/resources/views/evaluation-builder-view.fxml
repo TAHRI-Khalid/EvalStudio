@@ -6,19 +6,7 @@
 
 <VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="tk.tahri.eval.desktop.ui.controllers.EvaluationBuilderController"
-      spacing="16" VBox.vgrow="ALWAYS" style="-fx-padding: 24 32 0 32;">
-
-    <!-- En-tête -->
-    <HBox alignment="CENTER_LEFT" spacing="12" styleClass="view-header">
-        <VBox HBox.hgrow="ALWAYS">
-            <Label fx:id="lblTitle" text="Concepteur d'Évaluation" styleClass="page-title"/>
-        </VBox>
-        <Label fx:id="lblSaveStatus" text="" style="-fx-font-size: 12px; -fx-text-fill: -color-fg-muted;"/>
-        <Label fx:id="lblTotalPoints" text="Total : 0.00 pts" styleClass="tag-badge" style="-fx-font-size: 13px; -fx-font-weight: bold; -fx-background-color: -color-accent-subtle; -fx-text-fill: -color-accent-emphasis;"/>
-        <Button fx:id="btnAddQuestion" text="Ajouter une question" onAction="#onAddQuestion"/>
-        <Button fx:id="btnPreviewDraft" text="Aperçu Brouillon PDF" onAction="#onPreviewDraft"/>
-        <Button fx:id="btnGeneratePdf" text="Générer les copies PDF" styleClass="btn-primary" onAction="#onGeneratePdf"/>
-    </HBox>
+      spacing="12" VBox.vgrow="ALWAYS" style="-fx-padding: 14 24 0 24;">
 
     <!-- Indicateur de progression génération PDF -->
     <VBox fx:id="progressBox" spacing="4" visible="false" managed="false">
@@ -93,7 +81,6 @@
                 <Button fx:id="btnImportFromEvaluation" text="Importer d'une évaluation" onAction="#onImportFromEvaluation" styleClass="card-action-btn"/>
                 <Button fx:id="btnImportExcel" text="Importer Excel" onAction="#onImportExcel" styleClass="card-action-btn"/>
                 <Button fx:id="btnExportExcel" text="Exporter Excel" onAction="#onExportExcel" styleClass="card-action-btn"/>
-                <Label fx:id="lblHeaderTotalPoints" text="Barème total : 0.00 pts" style="-fx-font-weight: bold; -fx-font-size: 13px; -fx-text-fill: -color-accent-emphasis;"/>
             </HBox>
 
             <ListView fx:id="questionsListView" VBox.vgrow="ALWAYS">

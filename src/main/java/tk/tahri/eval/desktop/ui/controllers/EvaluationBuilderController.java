@@ -10,6 +10,7 @@ import javafx.fxml.Initializable;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
+import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -59,11 +60,14 @@ public class EvaluationBuilderController implements Initializable {
 
     private static final Logger log = LoggerFactory.getLogger(EvaluationBuilderController.class);
 
-    @FXML private Label lblTitle;
-    @FXML private Label lblSaveStatus;
-    @FXML private Label lblTotalPoints;
+    // Contrôles d'en-tête (injectés dans la barre supérieure du workspace)
+    private Label lblSaveStatus;
+    private Label lblTotalPoints;
+    private Button btnAddQuestion;
+    private Button btnPreviewDraft;
+    private Button btnGeneratePdf;
+
     @FXML private Label lblQuestionsCount;
-    @FXML private Label lblHeaderTotalPoints;
     @FXML private HBox lockedBanner;
     @FXML private TextField txtDesignation;
     @FXML private ComboBox<String> comboType;
@@ -78,12 +82,9 @@ public class EvaluationBuilderController implements Initializable {
     @FXML private TextField txtScoreIncorrect;
 
     @FXML private ListView<Question> questionsListView;
-    @FXML private Button btnAddQuestion;
     @FXML private Button btnImportFromEvaluation;
     @FXML private Button btnImportExcel;
     @FXML private Button btnExportExcel;
-    @FXML private Button btnPreviewDraft;
-    @FXML private Button btnGeneratePdf;
 
     @FXML private VBox progressBox;
     @FXML private ProgressBar progressBar;
@@ -125,10 +126,37 @@ public class EvaluationBuilderController implements Initializable {
     @Override
     public void initialize(URL location, ResourceBundle resources) {
         autoSaveDebounce.setOnFinished(_ -> saveEvaluationData());
+        setupHeaderControls();
         setupIcons();
         setupSpinners();
         setupListView();
         setupInputListeners();
+    }
+
+    private void setupHeaderControls() {
+        lblSaveStatus = new Label("");
+        lblSaveStatus.setStyle("-fx-font-size: 11px; -fx-text-fill: -color-fg-muted;");
+
+        lblTotalPoints = new Label("Total : 0.00 pts");
+        lblTotalPoints.getStyleClass().add("tag-badge");
+        lblTotalPoints.setStyle("-fx-font-size: 11.5px; -fx-font-weight: bold; -fx-background-color: -color-accent-subtle; -fx-text-fill: -color-accent-emphasis;");
+
+        btnAddQuestion = new Button("Question");
+        btnAddQuestion.setTooltip(new Tooltip("Ajouter une question"));
+        btnAddQuestion.setOnAction(_ -> onAddQuestion());
+
+        btnPreviewDraft = new Button("Aperçu PDF");
+        btnPreviewDraft.setTooltip(new Tooltip("Aperçu Brouillon PDF"));
+        btnPreviewDraft.setOnAction(_ -> onPreviewDraft());
+
+        btnGeneratePdf = new Button("Générer PDF");
+        btnGeneratePdf.setTooltip(new Tooltip("Générer les copies PDF"));
+        btnGeneratePdf.getStyleClass().add("btn-primary");
+        btnGeneratePdf.setOnAction(_ -> onGeneratePdf());
+    }
+
+    public Node[] getHeaderActions() {
+        return new Node[]{lblSaveStatus, lblTotalPoints, btnAddQuestion, btnPreviewDraft, btnGeneratePdf};
     }
 
     private void setupIcons() {
@@ -483,7 +511,6 @@ public class EvaluationBuilderController implements Initializable {
         double total = questionsList.stream().mapToDouble(Question::scoreIfCorrect).sum();
         String totalText = String.format("Total : %.2f pts", total);
         if (lblTotalPoints != null) lblTotalPoints.setText(totalText);
-        if (lblHeaderTotalPoints != null) lblHeaderTotalPoints.setText(String.format("Barème total : %.2f pts", total));
         if (lblQuestionsCount != null) {
             lblQuestionsCount.setText("(" + questionsList.size() + " question" + (questionsList.size() > 1 ? "s" : "") + ")");
         }
@@ -496,18 +523,9 @@ public class EvaluationBuilderController implements Initializable {
         }
         mainLayoutController.setActiveEvaluation(currentEvaluation);
         boolean isLocked = currentEvaluation.getState() != EvaluationState.CONCEPTION;
-        if (isLocked) {
-            lblTitle.setText("Concepteur d'Évaluation : " + currentEvaluation.getDesignation() + " [Lecture Seule]");
-            if (lockedBanner != null) {
-                lockedBanner.setVisible(true);
-                lockedBanner.setManaged(true);
-            }
-        } else {
-            lblTitle.setText("Concepteur d'Évaluation : " + currentEvaluation.getDesignation());
-            if (lockedBanner != null) {
-                lockedBanner.setVisible(false);
-                lockedBanner.setManaged(false);
-            }
+        if (lockedBanner != null) {
+            lockedBanner.setVisible(isLocked);
+            lockedBanner.setManaged(isLocked);
         }
 
         isUpdatingUi = true;
@@ -586,9 +604,6 @@ public class EvaluationBuilderController implements Initializable {
 
         String des = txtDesignation.getText() != null ? txtDesignation.getText().trim() : "";
         currentEvaluation.setDesignation(des);
-        if (lblTitle != null && !des.isEmpty()) {
-            lblTitle.setText("Concepteur d'Évaluation : " + des);
-        }
 
         if (comboType != null && comboType.getValue() != null) {
             currentEvaluation.setType(comboType.getValue());

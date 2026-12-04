@@ -31,13 +31,13 @@ public class StudentsViewController implements Initializable {
 
     private static final Logger log = LoggerFactory.getLogger(StudentsViewController.class);
 
-    @FXML private TextField searchField;
-    @FXML private Button btnImportExcel;
-    @FXML private Button btnNewStudent;
+    // Contrôles d'en-tête (injectés dans la barre supérieure du workspace)
+    private TextField searchField;
+    private Button btnNewStudent;
 
     // Informations et Export
-    @FXML private Label lblHeaderStudentCount;
     @FXML private Label lblStudentCount;
+    @FXML private Button btnImportExcel;
     @FXML private Button btnExportExcel;
 
     // Tableau des Étudiants
@@ -67,9 +67,25 @@ public class StudentsViewController implements Initializable {
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
+        setupHeaderControls();
         setupTable();
         setupIcons();
         setupListeners();
+    }
+
+    private void setupHeaderControls() {
+        searchField = new TextField();
+        searchField.setPromptText("Filtrer les étudiants...");
+        searchField.setPrefWidth(220);
+        searchField.getStyleClass().add("search-field");
+
+        btnNewStudent = new Button("Nouvel étudiant");
+        btnNewStudent.getStyleClass().add("btn-primary");
+        btnNewStudent.setOnAction(_ -> onNewStudent());
+    }
+
+    public Node[] getHeaderActions() {
+        return new Node[]{searchField, btnNewStudent};
     }
 
     private void setupTable() {
@@ -259,9 +275,6 @@ public class StudentsViewController implements Initializable {
         String text = count + " étudiant" + (count > 1 ? "s" : "");
         if (lblStudentCount != null) {
             lblStudentCount.setText(text + " inscrit" + (count > 1 ? "s" : ""));
-        }
-        if (lblHeaderStudentCount != null) {
-            lblHeaderStudentCount.setText(text);
         }
         if (btnExportExcel != null) {
             btnExportExcel.setDisable(count == 0);

@@ -39,6 +39,7 @@ import org.kordamp.ikonli.javafx.FontIcon;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tk.tahri.eval.desktop.config.AppContext;
+import tk.tahri.eval.desktop.config.AppVersion;
 import tk.tahri.eval.desktop.document.services.DocumentService;
 import tk.tahri.eval.desktop.model.Evaluation;
 import tk.tahri.eval.desktop.model.EvaluationState;
@@ -114,6 +115,7 @@ public class MainLayoutController implements Initializable, NotificationService.
     @FXML private Label lblWorkspaceTitle;
     @FXML private Label lblWorkspaceSubtitle;
     @FXML private Label lblWorkspaceStateBadge;
+    @FXML private HBox workspaceActionsBox;
     @FXML private StackPane contentArea;
     @FXML private Label statusLabel;
 
@@ -345,6 +347,7 @@ public class MainLayoutController implements Initializable, NotificationService.
                     null,
                     false
             );
+            setWorkspaceActions(studentsViewController.getHeaderActions());
             setStatus("Groupe actif : " + activeGroup.getName());
         } catch (IOException e) {
             log.error("Échec du chargement de la vue Étudiants", e);
@@ -806,6 +809,7 @@ public class MainLayoutController implements Initializable, NotificationService.
             controller.loadEvaluation(evaluation.getId());
             setContentNode(view);
             updateWorkspaceHeaderForEvaluation(evaluation);
+            setWorkspaceActions(controller.getHeaderActions());
         } catch (IOException e) {
             log.error("Échec de l'ouverture du concepteur d'évaluation", e);
         }
@@ -821,6 +825,7 @@ public class MainLayoutController implements Initializable, NotificationService.
             controller.openEvaluation(group, evaluation.getId());
             setContentNode(view);
             updateWorkspaceHeaderForEvaluation(evaluation);
+            setWorkspaceActions(controller.getHeaderActions());
         } catch (IOException e) {
             log.error("Échec de l'ouverture du tableau de bord de correction", e);
         }
@@ -829,6 +834,7 @@ public class MainLayoutController implements Initializable, NotificationService.
     private void showWelcomePane() {
         this.currentMode = RightPaneMode.WELCOME;
         updateSettingsButtonActive(false);
+        clearWorkspaceActions();
 
         VBox welcome = new VBox(14);
         welcome.setAlignment(Pos.CENTER);
@@ -934,7 +940,14 @@ public class MainLayoutController implements Initializable, NotificationService.
             loader.setControllerFactory(applicationContext::getBean);
             Node view = loader.load();
             setContentNode(view);
-            updateWorkspaceHeader("Paramètres", "Préférences, IA OMR & Sauvegardes", null, null, false);
+            clearWorkspaceActions();
+            updateWorkspaceHeader(
+                    "Paramètres & Environnement",
+                    "Configuration de l'application, gestion des données locales et diagnostic",
+                    AppVersion.getVersion(),
+                    "-fx-background-color: -color-accent-subtle; -fx-text-fill: -color-accent-emphasis;",
+                    false
+            );
         } catch (IOException e) {
             log.error("Échec du chargement de la vue Paramètres", e);
         }
@@ -963,6 +976,7 @@ public class MainLayoutController implements Initializable, NotificationService.
             PdfViewerController controller = loader.getController();
             controller.loadFile(pdfFile, title, safeBack);
             setContentNode(view);
+            clearWorkspaceActions();
             updateWorkspaceHeader(title != null ? title : "Aperçu PDF", "Visualiseur intégré", null, null, true);
         } catch (IOException e) {
             log.error("Échec de l'ouverture du visualiseur PDF", e);
@@ -1103,6 +1117,25 @@ public class MainLayoutController implements Initializable, NotificationService.
         setVisibleManaged(btnWorkspaceBack, showBack);
     }
 
+    public void setWorkspaceActions(Node... nodes) {
+        if (workspaceActionsBox == null) return;
+        workspaceActionsBox.getChildren().clear();
+        if (nodes != null) {
+            for (Node n : nodes) {
+                if (n != null) {
+                    workspaceActionsBox.getChildren().add(n);
+                }
+            }
+        }
+        setVisibleManaged(workspaceActionsBox, !workspaceActionsBox.getChildren().isEmpty());
+    }
+
+    public void clearWorkspaceActions() {
+        if (workspaceActionsBox == null) return;
+        workspaceActionsBox.getChildren().clear();
+        setVisibleManaged(workspaceActionsBox, false);
+    }
+
     // =========================================================================
     // UTILITAIRES, RACCOURCIS CLAVIER & TOASTS
     // =========================================================================
@@ -1180,6 +1213,14 @@ public class MainLayoutController implements Initializable, NotificationService.
     }
 
     private void focusSearchShortcut() {
+        if (workspaceActionsBox != null && workspaceActionsBox.isVisible()) {
+            TextField headerSearch = findSearchField(workspaceActionsBox);
+            if (headerSearch != null && headerSearch.isVisible()) {
+                headerSearch.requestFocus();
+                headerSearch.selectAll();
+                return;
+            }
+        }
         if (contentArea != null) {
             TextField innerSearch = findSearchField(contentArea);
             if (innerSearch != null && innerSearch.isVisible()) {

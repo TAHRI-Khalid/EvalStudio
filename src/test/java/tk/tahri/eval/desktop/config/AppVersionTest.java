@@ -10,6 +10,6 @@ class AppVersionTest {
         String version = AppVersion.getVersion();
         assertNotNull(version, "La version ne doit pas être nulle");
         assertTrue(version.startsWith("v"), "La version doit commencer par 'v' : " + version);
-        assertEquals("v0.3.0", version, "La version doit correspondre à v0.3.0");
+        assertEquals("v0.3.1", version, "La version doit correspondre à v0.3.1");
     }
 }

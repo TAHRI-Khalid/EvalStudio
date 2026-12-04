@@ -12,6 +12,7 @@ import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.geometry.Pos;
 import javafx.geometry.Side;
+import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.TransferMode;
@@ -51,13 +52,11 @@ public class CorrectionViewController implements Initializable {
 
     // Vue Tableau de bord de l'évaluation
     @FXML private VBox dashboardView;
-    @FXML private Label lblActiveEvalTitle;
-    @FXML private Label lblActiveEvalSubtitle;
-    @FXML private Label lblActiveEvalState;
-    @FXML private Button btnResetToConception;
-    @FXML private Button btnOpenPdfFromDashboard;
 
-    @FXML private Button btnStartCorrection;
+    // Actions d'en-tête (injectées dans la barre supérieure du workspace)
+    private Button btnResetToConception;
+    private Button btnOpenPdfFromDashboard;
+    private Button btnStartCorrection;
 
     @FXML private VBox progressBox;
     @FXML private ProgressBar progressBar;
@@ -139,10 +138,30 @@ public class CorrectionViewController implements Initializable {
     public void initialize(URL location, ResourceBundle resources) {
         this.studentGradesList = FXCollections.observableArrayList();
         this.questionStatisticsList = FXCollections.observableArrayList();
+        setupHeaderControls();
         setupTableColumns();
         setupQuestionsTable();
         setupIcons();
         setupListeners();
+    }
+
+    private void setupHeaderControls() {
+        btnResetToConception = new Button("Retourner en conception");
+        btnResetToConception.getStyleClass().add("card-action-btn");
+        btnResetToConception.setStyle("-fx-text-fill: #ba1a1a; -fx-font-weight: 600;");
+        btnResetToConception.setOnAction(_ -> onResetToConception());
+
+        btnOpenPdfFromDashboard = new Button("Voir le PDF");
+        btnOpenPdfFromDashboard.setTooltip(new Tooltip("Ouvrir le sujet PDF généré"));
+        btnOpenPdfFromDashboard.setOnAction(_ -> onOpenGeneratedPdf());
+
+        btnStartCorrection = new Button("Scanner et corriger...");
+        btnStartCorrection.getStyleClass().add("btn-primary");
+        btnStartCorrection.setOnAction(_ -> onStartCorrection());
+    }
+
+    public Node[] getHeaderActions() {
+        return new Node[]{btnResetToConception, btnOpenPdfFromDashboard, btnStartCorrection};
     }
 
     private void setupTableColumns() {
@@ -463,14 +482,6 @@ public class CorrectionViewController implements Initializable {
         }
         this.currentEvaluation = target;
 
-        if (lblActiveEvalTitle != null) {
-            lblActiveEvalTitle.setText("Correction & Résultats");
-        }
-        if (lblActiveEvalSubtitle != null) {
-            lblActiveEvalSubtitle.setText("Tableau de bord de l'évaluation • Notes, copies corrigées et analyse statistique");
-        }
-        updateActiveEvalStateBadge(target.getState());
-
         loadDashboard(target.getId());
         if (mainLayoutController != null) {
             mainLayoutController.setActiveEvaluation(target);
@@ -488,29 +499,6 @@ public class CorrectionViewController implements Initializable {
                 mainLayoutController.showEvaluationsForGroup(groupId);
             } else {
                 mainLayoutController.showGroupsView();
-            }
-        }
-    }
-
-    private void updateActiveEvalStateBadge(EvaluationState state) {
-        if (lblActiveEvalState == null) return;
-        if (state == null) {
-            lblActiveEvalState.setText("");
-            lblActiveEvalState.setStyle("");
-            return;
-        }
-        switch (state) {
-            case PRINTED -> {
-                lblActiveEvalState.setText("Prêt pour impression");
-                lblActiveEvalState.setStyle("-fx-background-color: #fef3c7; -fx-text-fill: #92400e;");
-            }
-            case ARCHIVED -> {
-                lblActiveEvalState.setText("Copies scannées / Noté");
-                lblActiveEvalState.setStyle("-fx-background-color: #d1fae5; -fx-text-fill: #065f46;");
-            }
-            case CONCEPTION -> {
-                lblActiveEvalState.setText(state.name());
-                lblActiveEvalState.setStyle("-fx-background-color: #e2e8f0; -fx-text-fill: #334155;");
             }
         }
     }
@@ -620,7 +608,10 @@ public class CorrectionViewController implements Initializable {
             loadDashboard(eval.getId());
             Evaluation reloaded = evaluationService.getEvaluation(eval.getId());
             if (reloaded != null) {
-                updateActiveEvalStateBadge(reloaded.getState());
+                this.currentEvaluation = reloaded;
+                if (mainLayoutController != null) {
+                    mainLayoutController.setActiveEvaluation(reloaded);
+                }
             }
 
             notificationService.showSuccess("Correction terminée",

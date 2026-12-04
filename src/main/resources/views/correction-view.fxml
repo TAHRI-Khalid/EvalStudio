@@ -7,23 +7,7 @@
 <VBox fx:id="dashboardView" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="tk.tahri.eval.desktop.ui.controllers.CorrectionViewController"
       spacing="12" VBox.vgrow="ALWAYS" maxHeight="Infinity"
-      style="-fx-padding: 16 24 14 24; -fx-background-color: #f7f9ff;">
-
-    <!-- Barre de navigation supérieure et infos de l'épreuve active -->
-    <HBox alignment="CENTER_LEFT" spacing="16" styleClass="view-header">
-        <VBox HBox.hgrow="ALWAYS" spacing="2">
-            <HBox alignment="CENTER_LEFT" spacing="10">
-                <Label fx:id="lblActiveEvalTitle" text="Correction &amp; Résultats" styleClass="page-title"/>
-                <Label fx:id="lblActiveEvalState" styleClass="tag-badge"
-                       style="-fx-font-size: 11px; -fx-font-weight: 600;"/>
-            </HBox>
-            <Label fx:id="lblActiveEvalSubtitle" text="Tableau de bord de l'évaluation • Notes, copies corrigées et analyse statistique" styleClass="page-subtitle"/>
-        </VBox>
-        <Button fx:id="btnResetToConception" text="Retourner en conception" onAction="#onResetToConception"
-                style="-fx-text-fill: #ba1a1a; -fx-font-weight: 600;" styleClass="card-action-btn"/>
-        <Button fx:id="btnOpenPdfFromDashboard" text="Voir le PDF généré" onAction="#onOpenGeneratedPdf"/>
-        <Button fx:id="btnStartCorrection" text="Scanner et corriger..." styleClass="btn-primary" onAction="#onStartCorrection"/>
-    </HBox>
+      style="-fx-padding: 12 24 14 24; -fx-background-color: #f7f9ff;">
 
     <!-- Indicateur de progression du scan et de la correction optique -->
     <VBox fx:id="progressBox" spacing="4" visible="false" managed="false">

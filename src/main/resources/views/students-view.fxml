@@ -6,21 +6,7 @@
 
 <VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="tk.tahri.eval.desktop.ui.controllers.StudentsViewController"
-      spacing="14" VBox.vgrow="ALWAYS" style="-fx-padding: 18 24 18 24; -fx-background-color: #f7f9ff;">
-
-    <!-- En-tête de vue -->
-    <HBox alignment="CENTER_LEFT" spacing="16">
-        <VBox HBox.hgrow="ALWAYS" spacing="2">
-            <HBox alignment="CENTER_LEFT" spacing="10">
-                <Label text="Étudiants &amp; Inscriptions" styleClass="page-title"/>
-                <Label fx:id="lblHeaderStudentCount" text="0 étudiant(s)" styleClass="tag-badge"
-                       style="-fx-font-size: 11px; -fx-font-weight: 600;"/>
-            </HBox>
-            <Label text="Gérez les listes d'étudiants inscrits, importez vos listes Excel et gérez les matricules • Double-cliquez pour modifier" styleClass="page-subtitle"/>
-        </VBox>
-        <TextField fx:id="searchField" promptText="Filtrer les étudiants..." prefWidth="240" styleClass="search-field"/>
-        <Button fx:id="btnNewStudent" text="Nouvel étudiant" styleClass="btn-primary" onAction="#onNewStudent"/>
-    </HBox>
+      spacing="10" VBox.vgrow="ALWAYS" style="-fx-padding: 12 24 16 24; -fx-background-color: #f7f9ff;">
 
     <!-- Barre d'actions et informations de la liste (juste au-dessus du tableau) -->
     <HBox alignment="CENTER_LEFT" spacing="10">

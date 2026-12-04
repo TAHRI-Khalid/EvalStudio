@@ -554,9 +554,9 @@
    ============================================================================ */
 
 .pane-header {
-    -fx-min-height: 48px;
-    -fx-pref-height: 48px;
-    -fx-max-height: 48px;
+    -fx-min-height: 52px;
+    -fx-pref-height: 52px;
+    -fx-max-height: 52px;
     -fx-border-color: transparent transparent -color-border-default transparent;
     -fx-border-width: 0 0 1 0;
 }
@@ -865,6 +865,22 @@
     -fx-padding: 0 16 0 16;
 }
 
+.workspace-header .button {
+    -fx-padding: 6 10 6 10;
+    -fx-font-size: 12px;
+}
+
+.workspace-header .btn-primary,
+.workspace-header .button.btn-primary {
+    -fx-padding: 6 12 6 12;
+    -fx-font-size: 12px;
+}
+
+.workspace-header .search-field {
+    -fx-padding: 5 10 5 10;
+    -fx-font-size: 12px;
+}
+
 .workspace-header-title {
     -fx-font-size: 14px;
     -fx-font-weight: 700;
@@ -877,9 +893,9 @@
 }
 
 .workspace-state-badge {
-    -fx-font-size: 11px;
+    -fx-font-size: 10.5px;
     -fx-font-weight: 700;
-    -fx-padding: 3 10 3 10;
+    -fx-padding: 2 8 2 8;
     -fx-background-radius: 99px;
 }
 

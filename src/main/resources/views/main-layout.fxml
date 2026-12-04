@@ -143,7 +143,7 @@
 
             <!-- COLONNE 3 : Espace Principal (Conception / Tableau de bord / Étudiants / PDF / Paramètres) -->
             <VBox fx:id="workspaceContainer" HBox.hgrow="ALWAYS" styleClass="workspace-pane">
-                <!-- En-tête aligné (48px) -->
+                <!-- En-tête aligné (52px) -->
                 <HBox fx:id="workspaceHeader" alignment="CENTER_LEFT" spacing="10" styleClass="pane-header, workspace-header">
                     <Button fx:id="btnExpandSidebar" styleClass="pane-icon-btn" onAction="#toggleEvalColumn"
                             visible="false" managed="false">
@@ -158,13 +158,17 @@
                             <FontIcon iconLiteral="fth-arrow-left" iconSize="13"/>
                         </graphic>
                     </Button>
-                    <VBox alignment="CENTER_LEFT" spacing="1" HBox.hgrow="ALWAYS">
-                        <Label fx:id="lblWorkspaceTitle" text="EvalStudio" styleClass="workspace-header-title"/>
+                    <VBox alignment="CENTER_LEFT" spacing="0" HBox.hgrow="ALWAYS" minWidth="120">
+                        <HBox alignment="CENTER_LEFT" spacing="8">
+                            <Label fx:id="lblWorkspaceTitle" text="EvalStudio" styleClass="workspace-header-title"/>
+                            <Label fx:id="lblWorkspaceStateBadge" text="" styleClass="workspace-state-badge"
+                                   visible="false" managed="false"/>
+                        </HBox>
                         <Label fx:id="lblWorkspaceSubtitle" text="" styleClass="workspace-header-subtitle"
                                visible="false" managed="false"/>
                     </VBox>
-                    <Label fx:id="lblWorkspaceStateBadge" text="" styleClass="workspace-state-badge"
-                           visible="false" managed="false"/>
+                    <HBox fx:id="workspaceActionsBox" alignment="CENTER_RIGHT" spacing="8"
+                          visible="false" managed="false"/>
                 </HBox>
 
                 <!-- Zone Centrale Dynamique -->

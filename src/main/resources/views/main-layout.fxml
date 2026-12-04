@@ -9,84 +9,173 @@
             stylesheets="@../css/style.css"
             prefWidth="1280" prefHeight="820">
 
-    <!-- Header Supérieur avec Bannière du cours actif intégrée -->
-    <top>
-        <HBox alignment="CENTER_LEFT" spacing="12" styleClass="top-header">
-            <!-- Bouton Retour universel -->
-            <Button fx:id="btnNavBack" text="Retour" styleClass="card-action-btn" onAction="#navigateBack"
-                    visible="false" managed="false" style="-fx-font-weight: 600; -fx-padding: 6 12;">
-                <graphic>
-                    <FontIcon iconLiteral="fth-arrow-left" iconSize="13"/>
-                </graphic>
-            </Button>
-
-            <!-- Bouton Catalogue Mes groupes -->
-            <Button fx:id="btnAllGroups" text="Mes groupes" styleClass="card-action-btn" onAction="#showGroupsView"
-                    style="-fx-font-weight: 600; -fx-padding: 6 12;">
-                <graphic>
-                    <FontIcon iconLiteral="fth-grid" iconSize="13"/>
-                </graphic>
-            </Button>
-
-            <Separator fx:id="headerSeparator" orientation="VERTICAL" style="-fx-padding: 0 4;"/>
-
-            <!-- Bannière contextuelle du groupe actif (Élément de navigation interactive) -->
-            <HBox fx:id="groupBannerBox" alignment="CENTER_LEFT" spacing="10" onMouseClicked="#onGroupBannerClicked"
-                  style="-fx-cursor: hand; -fx-padding: 4 8; -fx-background-radius: 8px;">
-                <HBox fx:id="bannerAvatarBox" alignment="CENTER"
-                      style="-fx-background-color: #004faa; -fx-background-radius: 8px; -fx-min-width: 34px; -fx-min-height: 34px; -fx-max-width: 34px; -fx-max-height: 34px;">
-                    <FontIcon iconLiteral="fth-users" iconColor="white" iconSize="16"/>
-                </HBox>
-                <VBox alignment="CENTER_LEFT" spacing="1">
-                    <Label fx:id="lblGroupTitle" text="Sélectionnez un groupe"
-                           style="-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: -color-fg-default;"/>
-                    <Label fx:id="lblGroupSubtitle" text="Filière • Année"
-                           style="-fx-font-size: 11px; -fx-text-fill: -color-fg-muted;"/>
-                </VBox>
-            </HBox>
-
-            <!-- Séparateur vertical entre la bannière du cours et la bannière de l'évaluation -->
-            <Separator fx:id="evalSeparator" orientation="VERTICAL" style="-fx-padding: 0 4;" visible="false" managed="false"/>
-
-            <!-- Bannière contextuelle de l'évaluation active -->
-            <HBox fx:id="evaluationBannerBox" alignment="CENTER_LEFT" spacing="10" visible="false" managed="false"
-                  style="-fx-padding: 4 8; -fx-background-radius: 8px;">
-                <HBox fx:id="evalAvatarBox" alignment="CENTER"
-                      style="-fx-background-color: #555f71; -fx-background-radius: 8px; -fx-min-width: 34px; -fx-min-height: 34px; -fx-max-width: 34px; -fx-max-height: 34px;">
-                    <FontIcon iconLiteral="fth-file-text" iconColor="white" iconSize="16"/>
-                </HBox>
-                <VBox alignment="CENTER_LEFT" spacing="1">
-                    <Label fx:id="lblEvaluationTitle" text="Évaluation"
-                           style="-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: -color-accent-emphasis;"/>
-                    <Label fx:id="lblEvaluationSubtitle" text="Détails de l'évaluation"
-                           style="-fx-font-size: 11px; -fx-text-fill: -color-fg-muted;"/>
-                </VBox>
-            </HBox>
-
-            <!-- Espace flexible garantissant que Paramètres reste toujours à l'extrême droite -->
-            <Region HBox.hgrow="ALWAYS"/>
-
-            <!-- Bouton Paramètres toujours aligné à droite -->
-            <Button fx:id="btnSettings" styleClass="card-action-btn" onAction="#showSettingsView">
-                <tooltip><Tooltip text="Paramètres de l'application"/></tooltip>
-                <graphic>
-                    <FontIcon iconLiteral="fth-settings" iconSize="15"/>
-                </graphic>
-            </Button>
-        </HBox>
-    </top>
-
-    <!-- Zone Centrale Dynamique -->
     <center>
-        <StackPane fx:id="contentArea" styleClass="content-container">
-            <!-- Les vues sont injectées ici dynamiquement -->
-        </StackPane>
-    </center>
+        <HBox fx:id="rootSplitBox" spacing="0">
 
-    <!-- Barre d'état discrète -->
-    <bottom>
-        <HBox spacing="10" alignment="CENTER_LEFT" styleClass="status-bar">
-            <Label fx:id="statusLabel" text="Prêt • Base de données locale H2 active" styleClass="status-label"/>
+            <!-- COLONNE 1 : Rail vertical des groupes (style MarkNote) -->
+            <VBox fx:id="groupRail" styleClass="group-rail" minWidth="78" prefWidth="78" maxWidth="78">
+                <!-- En-tête aligné (48px) -->
+                <HBox alignment="CENTER" styleClass="pane-header, rail-header">
+                    <Button fx:id="btnToggleEvalColumn" styleClass="pane-icon-btn" onAction="#toggleEvalColumn">
+                        <tooltip><Tooltip text="Replier / afficher la liste des évaluations (Ctrl+B)"/></tooltip>
+                        <graphic>
+                            <FontIcon iconLiteral="fth-menu" iconSize="16"/>
+                        </graphic>
+                    </Button>
+                </HBox>
+
+                <!-- Liste défilante des tuiles de groupes -->
+                <ScrollPane fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
+                            styleClass="rail-scroll" VBox.vgrow="ALWAYS">
+                    <VBox fx:id="groupTilesContainer" spacing="6" alignment="TOP_CENTER" style="-fx-padding: 8 6;"/>
+                </ScrollPane>
+
+                <!-- Actions fixes en bas du rail -->
+                <VBox alignment="CENTER" spacing="6" styleClass="rail-footer">
+                    <Button fx:id="btnAddGroup" styleClass="rail-action-btn" onAction="#onNewGroup">
+                        <tooltip><Tooltip text="Nouveau groupe"/></tooltip>
+                        <graphic>
+                            <FontIcon iconLiteral="fth-plus" iconSize="16"/>
+                        </graphic>
+                    </Button>
+                    <Button fx:id="btnSettings" styleClass="rail-action-btn" onAction="#showSettingsView">
+                        <tooltip><Tooltip text="Paramètres de l'application"/></tooltip>
+                        <graphic>
+                            <FontIcon iconLiteral="fth-settings" iconSize="16"/>
+                        </graphic>
+                    </Button>
+                </VBox>
+            </VBox>
+
+            <!-- COLONNE 2 : Liste Étudiants & Évaluations du groupe actif -->
+            <VBox fx:id="evalListColumn" styleClass="eval-sidebar" minWidth="260" prefWidth="280" maxWidth="320">
+                <!-- En-tête aligné (48px) -->
+                <HBox alignment="CENTER_LEFT" spacing="4" styleClass="pane-header, sidebar-header">
+                    <Button fx:id="btnNewEvaluation" styleClass="pane-icon-btn" onAction="#onNewEvaluation">
+                        <tooltip><Tooltip text="Nouvelle évaluation (Ctrl+N)"/></tooltip>
+                        <graphic>
+                            <FontIcon iconLiteral="fth-plus" iconSize="15"/>
+                        </graphic>
+                    </Button>
+                    <Label fx:id="lblActiveGroupName" text="Aucun groupe" styleClass="sidebar-group-title"
+                           HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                    <Button fx:id="btnToggleSearch" styleClass="pane-icon-btn" onAction="#toggleEvalSearch">
+                        <tooltip><Tooltip text="Filtrer les évaluations (Ctrl+F)"/></tooltip>
+                        <graphic>
+                            <FontIcon iconLiteral="fth-search" iconSize="14"/>
+                        </graphic>
+                    </Button>
+                    <Button fx:id="btnGroupMenu" styleClass="pane-icon-btn" onAction="#onGroupMenuClicked">
+                        <tooltip><Tooltip text="Options du groupe"/></tooltip>
+                        <graphic>
+                            <FontIcon iconLiteral="fth-more-vertical" iconSize="14"/>
+                        </graphic>
+                    </Button>
+                </HBox>
+
+                <!-- Champ de recherche escamotable -->
+                <HBox fx:id="evalSearchBox" alignment="CENTER_LEFT" spacing="6" styleClass="sidebar-search-box"
+                      visible="false" managed="false">
+                    <TextField fx:id="evalSearchField" promptText="Filtrer les évaluations..."
+                               HBox.hgrow="ALWAYS" styleClass="sidebar-search-field"/>
+                    <Button fx:id="btnClearSearch" styleClass="pane-icon-btn" onAction="#clearEvalSearch">
+                        <graphic>
+                            <FontIcon iconLiteral="fth-x" iconSize="13"/>
+                        </graphic>
+                    </Button>
+                </HBox>
+
+                <!-- Entrée fixe Étudiants & Inscriptions -->
+                <VBox fx:id="studentsNavWrapper" style="-fx-padding: 8 8 4 8;">
+                    <HBox fx:id="studentsNavItem" alignment="CENTER_LEFT" spacing="10"
+                          styleClass="sidebar-students-item" onMouseClicked="#onStudentsNavClicked">
+                        <FontIcon iconLiteral="fth-users" iconSize="15" styleClass="sidebar-students-icon"/>
+                        <Label text="Étudiants" styleClass="sidebar-item-title" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                        <Label fx:id="lblStudentsCount" text="0" styleClass="sidebar-count-pill"/>
+                    </HBox>
+                </VBox>
+
+                <Separator styleClass="sidebar-divider"/>
+
+                <!-- Liste défilante des évaluations (2 sections compactes) -->
+                <ScrollPane fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
+                            styleClass="sidebar-scroll" VBox.vgrow="ALWAYS">
+                    <VBox fx:id="evalSectionsContainer" spacing="12" style="-fx-padding: 8 8 16 8;">
+
+                        <!-- Section 1 : En conception -->
+                        <VBox fx:id="conceptionSectionBox" spacing="4">
+                            <HBox alignment="CENTER_LEFT" spacing="6" styleClass="sidebar-section-header">
+                                <Label text="EN CONCEPTION" styleClass="sidebar-section-title" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                                <Label fx:id="lblConceptionCount" text="0" styleClass="sidebar-section-badge-amber"/>
+                            </HBox>
+                            <VBox fx:id="conceptionItemsBox" spacing="3"/>
+                        </VBox>
+
+                        <Separator fx:id="evalSectionsSeparator" styleClass="sidebar-divider" visible="false" managed="false"/>
+
+                        <!-- Section 2 : Imprimés & Correction -->
+                        <VBox fx:id="printedSectionBox" spacing="4">
+                            <HBox alignment="CENTER_LEFT" spacing="6" styleClass="sidebar-section-header">
+                                <Label text="IMPRIMÉS &amp; CORRECTION" styleClass="sidebar-section-title" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                                <Label fx:id="lblPrintedCount" text="0" styleClass="sidebar-section-badge-green"/>
+                            </HBox>
+                            <VBox fx:id="printedItemsBox" spacing="3"/>
+                        </VBox>
+
+                        <!-- État vide -->
+                        <VBox fx:id="evalListEmptyBox" alignment="CENTER" spacing="10" styleClass="sidebar-empty-box"
+                              visible="false" managed="false">
+                            <FontIcon iconLiteral="fth-file-text" iconSize="24" iconColor="#9aa0a6"/>
+                            <Label fx:id="lblEvalListEmpty" text="Aucune évaluation dans ce groupe"
+                                   wrapText="true" styleClass="sidebar-empty-label"/>
+                            <Button fx:id="btnEmptyCreateEval" text="Nouvelle évaluation"
+                                    styleClass="btn-primary" onAction="#onNewEvaluation"
+                                    style="-fx-font-size: 12px; -fx-padding: 6 12;"/>
+                        </VBox>
+                    </VBox>
+                </ScrollPane>
+
+                <!-- Pied de colonne avec compteur -->
+                <HBox alignment="CENTER_LEFT" styleClass="sidebar-footer">
+                    <Label fx:id="lblEvalFooterCount" text="0 évaluation" styleClass="sidebar-footer-label"/>
+                </HBox>
+            </VBox>
+
+            <!-- COLONNE 3 : Espace Principal (Conception / Tableau de bord / Étudiants / PDF / Paramètres) -->
+            <VBox fx:id="workspaceContainer" HBox.hgrow="ALWAYS" styleClass="workspace-pane">
+                <!-- En-tête aligné (48px) -->
+                <HBox fx:id="workspaceHeader" alignment="CENTER_LEFT" spacing="10" styleClass="pane-header, workspace-header">
+                    <Button fx:id="btnExpandSidebar" styleClass="pane-icon-btn" onAction="#toggleEvalColumn"
+                            visible="false" managed="false">
+                        <tooltip><Tooltip text="Afficher la liste des évaluations (Ctrl+B)"/></tooltip>
+                        <graphic>
+                            <FontIcon iconLiteral="fth-sidebar" iconSize="15"/>
+                        </graphic>
+                    </Button>
+                    <Button fx:id="btnWorkspaceBack" text="Retour" styleClass="card-action-btn" onAction="#navigateBack"
+                            visible="false" managed="false" style="-fx-font-weight: 600; -fx-padding: 5 10;">
+                        <graphic>
+                            <FontIcon iconLiteral="fth-arrow-left" iconSize="13"/>
+                        </graphic>
+                    </Button>
+                    <VBox alignment="CENTER_LEFT" spacing="1" HBox.hgrow="ALWAYS">
+                        <Label fx:id="lblWorkspaceTitle" text="EvalStudio" styleClass="workspace-header-title"/>
+                        <Label fx:id="lblWorkspaceSubtitle" text="" styleClass="workspace-header-subtitle"
+                               visible="false" managed="false"/>
+                    </VBox>
+                    <Label fx:id="lblWorkspaceStateBadge" text="" styleClass="workspace-state-badge"
+                           visible="false" managed="false"/>
+                </HBox>
+
+                <!-- Zone Centrale Dynamique -->
+                <StackPane fx:id="contentArea" styleClass="content-container" VBox.vgrow="ALWAYS"/>
+
+                <!-- Barre d'état discrète -->
+                <HBox spacing="10" alignment="CENTER_LEFT" styleClass="status-bar">
+                    <Label fx:id="statusLabel" text="Prêt • Base de données locale H2 active" styleClass="status-label"/>
+                </HBox>
+            </VBox>
+
         </HBox>
-    </bottom>
+    </center>
 </BorderPane>

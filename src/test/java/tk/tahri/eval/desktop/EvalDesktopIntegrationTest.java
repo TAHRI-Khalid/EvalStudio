@@ -66,11 +66,15 @@ public class EvalDesktopIntegrationTest {
     @DisplayName("Vérifie la résolution unique des contrôleurs UI dans AppContext")
     void testControllerBeansUniqueness() {
         assertDoesNotThrow(() -> {
-            var groupsCtrl = appContext.getBean(tk.tahri.eval.desktop.ui.controllers.GroupsViewController.class);
-            assertNotNull(groupsCtrl);
-            var workspaceCtrl = appContext.getBean(tk.tahri.eval.desktop.ui.controllers.GroupWorkspaceViewController.class);
-            assertNotNull(workspaceCtrl);
-        }, "Les contrôleurs GroupsViewController et GroupWorkspaceViewController doivent être uniques dans AppContext");
+            var mainCtrl = appContext.getBean(tk.tahri.eval.desktop.ui.controllers.MainLayoutController.class);
+            assertNotNull(mainCtrl);
+            var studentsCtrl = appContext.getBean(tk.tahri.eval.desktop.ui.controllers.StudentsViewController.class);
+            assertNotNull(studentsCtrl);
+            var builderCtrl = appContext.getBean(tk.tahri.eval.desktop.ui.controllers.EvaluationBuilderController.class);
+            assertNotNull(builderCtrl);
+            var correctionCtrl = appContext.getBean(tk.tahri.eval.desktop.ui.controllers.CorrectionViewController.class);
+            assertNotNull(correctionCtrl);
+        }, "Les contrôleurs UI doivent être uniques et résolus dans AppContext");
     }
 
     @Test

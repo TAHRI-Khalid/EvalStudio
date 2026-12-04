@@ -8,7 +8,6 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.Locale;
 import java.util.Properties;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
@@ -17,13 +16,7 @@ public class AppPreferences {
     private static final Logger log = LoggerFactory.getLogger(AppPreferences.class);
     private static final String PREF_FILE = "preferences.properties";
 
-    private static final String KEY_EVAL_VIEW_MODE = "view.evaluations.mode";
-    private static final String KEY_CORRECTION_VIEW_MODE = "view.correction.mode";
     private static final String KEY_EXPORT_DIR = "export.directory";
-
-    public enum ViewMode {
-        LIST, GRID
-    }
 
     private final Properties properties = new Properties();
     private final Path prefPath;
@@ -85,38 +78,6 @@ public class AppPreferences {
         } finally {
             lock.writeLock().unlock();
         }
-    }
-
-    private ViewMode getViewMode(String key, ViewMode defaultMode) {
-        String val = get(key, defaultMode != null ? defaultMode.name() : ViewMode.LIST.name());
-        if (val == null) {
-            return defaultMode;
-        }
-        try {
-            return ViewMode.valueOf(val.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException _) {
-            return defaultMode;
-        }
-    }
-
-    private void setViewMode(String key, ViewMode mode) {
-        set(key, mode != null ? mode.name() : ViewMode.LIST.name());
-    }
-
-    public ViewMode getEvaluationsViewMode() {
-        return getViewMode(KEY_EVAL_VIEW_MODE, ViewMode.LIST);
-    }
-
-    public void setEvaluationsViewMode(ViewMode mode) {
-        setViewMode(KEY_EVAL_VIEW_MODE, mode);
-    }
-
-    public ViewMode getCorrectionViewMode() {
-        return getViewMode(KEY_CORRECTION_VIEW_MODE, ViewMode.LIST);
-    }
-
-    public void setCorrectionViewMode(ViewMode mode) {
-        setViewMode(KEY_CORRECTION_VIEW_MODE, mode);
     }
 
     public String getExportDirectory() {

@@ -68,7 +68,7 @@ L'arborescence des sources est située dans `src/main/java/tk/tahri/eval/desktop
 │   ├── AppContext.java      Conteneur d'assemblage manuel (table immuable des contrôleurs JavaFX)
 │   ├── AppPaths.java        Résolution des dossiers OS (~/.local/share/evalstudio ou %APPDATA%) + ReentrantLock
 │   ├── AppPreferences.java  Stockage atomique des préférences utilisateur (properties + ReentrantReadWriteLock)
-│   └── AppVersion.java      Résolution dynamique de version (v0.2.0)
+│   └── AppVersion.java      Résolution dynamique de version (v0.3.0)
 ├── db/                      Couche persistance H2 JDBC pur
 │   ├── DatabaseManager.java Pool H2 (DataSource/AutoCloseable) et transactions via ScopedValue<Connection>
 │   ├── SchemaInitializer.java DDL CREATE TABLE IF NOT EXISTS rétrocompatible
@@ -90,18 +90,20 @@ L'arborescence des sources est située dans `src/main/java/tk/tahri/eval/desktop
 │   │   ├── DocumentService.java    Coordination de la génération PDF (try-with-resources)
 │   │   └── GradeService.java       Calcul des notes, pénalités et statistiques
 │   └── dto/                 DTOs immuables (records) et TaskProgressTracker (suivi fluide)
-└── ui/                      Couche présentation JavaFX
+└── ui/                      Couche présentation JavaFX (architecture 3 colonnes inspirée de MarkNote)
     ├── controllers/         Contrôleurs FXML singletons :
-    │   ├── GroupWorkspaceViewController.java  Espace groupe à 2 onglets (Étudiants & Inscriptions, Évaluations)
-    │   ├── EvaluationsViewController.java     Vue unifiée Évaluations (En cours de conception | Séparateur | Imprimés & Correction)
-    │   ├── EvaluationBuilderController.java   Concepteur d'examen plein écran (questions, barème, génération PDF)
-    │   └── CorrectionViewController.java      Tableau de bord plein écran de correction, KPIs, notes et analyse par question
-    ├── util/                Composants réutilisables (TaskProgressDialog, ImageUploadBox, AppRestartUtils)
+    │   ├── MainLayoutController.java          Layout 3 colonnes (Rail Groupes | Étudiants & Évaluations | Espace principal dynamique)
+    │   ├── StudentsViewController.java        Gestion des étudiants & inscriptions (import/export Excel, matricules)
+    │   ├── EvaluationBuilderController.java   Concepteur d'examen (questions, barème, génération PDF) pour état CONCEPTION
+    │   ├── CorrectionViewController.java      Tableau de bord de correction, KPIs, notes et analyse par question pour états PRINTED/ARCHIVED
+    │   ├── PdfViewerController.java           Visualiseur PDF intégré (sujets et rapports)
+    │   └── SettingsViewController.java        Préférences d'export, infos H2/ONNX et sauvegardes (.evalbackup)
+    ├── util/                Composants réutilisables (GroupDialogHelper, EvaluationDialogHelper, TaskProgressDialog, ImageUploadBox, AppRestartUtils)
     └── NotificationService.java Système centralisé de notifications toast
 ```
 
 Ressources (`src/main/resources/`) :
-- `views/` : Vues FXML (`main-layout.fxml`, `evaluations-view.fxml`, `correction-view.fxml`, `settings-view.fxml`, etc.).
+- `views/` : Vues FXML (`main-layout.fxml`, `students-view.fxml`, `evaluation-builder-view.fxml`, `correction-view.fxml`, `pdf-viewer-view.fxml`, `settings-view.fxml`).
 - `css/` : `style.css` (styles sur mesure et surcharges AtlantaFX).
 - `model/` : Poids du modèle ONNX (`eval_model.onnx`).
 

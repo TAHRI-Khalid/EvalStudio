@@ -6,63 +6,6 @@
     -fx-font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
-/* Header Supérieur (Top Bar) */
-.top-header {
-    -fx-background-color: -color-bg-default;
-    -fx-border-color: transparent transparent -color-border-muted transparent;
-    -fx-border-width: 0 0 1 0;
-    -fx-padding: 8 20 8 20;
-    -fx-alignment: CENTER_LEFT;
-}
-
-.brand-badge {
-    -fx-background-color: -color-accent-emphasis;
-    -fx-background-radius: 8px;
-    -fx-min-width: 34px;
-    -fx-min-height: 34px;
-    -fx-max-width: 34px;
-    -fx-max-height: 34px;
-    -fx-alignment: CENTER;
-}
-
-.brand-title {
-    -fx-font-size: 20px;
-    -fx-font-weight: 800;
-    -fx-text-fill: -color-fg-default;
-}
-
-.top-nav-button {
-    -fx-background-color: transparent;
-    -fx-text-fill: -color-fg-muted;
-    -fx-font-size: 13px;
-    -fx-font-weight: 500;
-    -fx-padding: 7 14;
-    -fx-background-radius: 8px;
-    -fx-cursor: hand;
-}
-
-.top-nav-button:hover {
-    -fx-background-color: -color-bg-subtle;
-    -fx-text-fill: -color-fg-default;
-}
-
-.top-nav-button:active, .top-nav-button.active {
-    -fx-background-color: -color-accent-subtle;
-    -fx-text-fill: -color-accent-emphasis;
-    -fx-font-weight: 600;
-}
-
-/* Zone Centrale de Contenu */
-.main-content-scroll {
-    -fx-background-color: -color-bg-subtle;
-    -fx-background: -color-bg-subtle;
-    -fx-border-color: transparent;
-}
-
-.main-content-scroll > .viewport {
-    -fx-background-color: -color-bg-subtle;
-}
-
 .content-container {
     -fx-background-color: -color-bg-subtle;
     -fx-padding: 0;
@@ -93,94 +36,6 @@
     -fx-text-fill: -color-fg-muted;
 }
 
-.back-link {
-    -fx-background-color: transparent;
-    -fx-text-fill: -color-fg-muted;
-    -fx-font-size: 13px;
-    -fx-padding: 4 0 4 0;
-    -fx-cursor: hand;
-}
-
-.back-link:hover {
-    -fx-text-fill: -color-accent-emphasis;
-}
-
-/* Cartes de Groupe (Group Card) */
-.group-card,
-.course-card {
-    -fx-background-color: -color-bg-default;
-    -fx-border-color: -color-border-default;
-    -fx-border-width: 1px;
-    -fx-border-radius: 14px;
-    -fx-background-radius: 14px;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.06), 12, 0, 0, 2);
-    -fx-cursor: hand;
-    -fx-min-width: 290px;
-    -fx-pref-width: 290px;
-    -fx-max-width: 320px;
-    -fx-min-height: 270px;
-    -fx-pref-height: 270px;
-}
-
-.group-card:hover,
-.course-card:hover {
-    -fx-border-color: -color-accent-emphasis;
-    -fx-effect: dropshadow(gaussian, rgba(0, 79, 170, 0.18), 16, 0, 0, 4);
-    -fx-translate-y: -2px;
-}
-
-.group-banner,
-.course-banner {
-    -fx-padding: 14 14 10 14;
-    -fx-background-radius: 13px 13px 0 0;
-    -fx-min-height: 85px;
-    -fx-pref-height: 85px;
-}
-
-.group-banner-title,
-.course-banner-title {
-    -fx-font-size: 16px;
-    -fx-font-weight: 700;
-    -fx-text-fill: #ffffff;
-}
-
-.group-banner-year,
-.course-banner-year {
-    -fx-background-color: rgba(0, 0, 0, 0.28);
-    -fx-text-fill: #ffffff;
-    -fx-font-size: 11px;
-    -fx-font-weight: 500;
-    -fx-padding: 2 8 2 8;
-    -fx-background-radius: 10px;
-}
-
-.group-avatar,
-.course-avatar {
-    -fx-background-color: -color-bg-default;
-    -fx-border-color: -color-bg-default;
-    -fx-border-width: 2px;
-    -fx-border-radius: 22px;
-    -fx-background-radius: 22px;
-    -fx-min-width: 44px;
-    -fx-min-height: 44px;
-    -fx-max-width: 44px;
-    -fx-max-height: 44px;
-    -fx-alignment: CENTER;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.14), 8, 0, 0, 2);
-}
-
-.group-avatar-text,
-.course-avatar-text {
-    -fx-font-size: 18px;
-    -fx-font-weight: 800;
-}
-
-.group-body,
-.course-body {
-    -fx-padding: 10 14 10 14;
-    -fx-background-color: -color-bg-default;
-}
-
 .tag-badge {
     -fx-background-color: -color-bg-subtle;
     -fx-text-fill: -color-fg-default;
@@ -191,21 +46,6 @@
     -fx-border-color: -color-border-muted;
     -fx-border-width: 1px;
     -fx-border-radius: 6px;
-}
-
-.group-etablissement,
-.course-institute {
-    -fx-font-size: 12px;
-    -fx-text-fill: -color-fg-muted;
-}
-
-.group-footer,
-.course-footer {
-    -fx-padding: 8 12 8 12;
-    -fx-background-color: -color-bg-default;
-    -fx-border-color: -color-border-muted transparent transparent transparent;
-    -fx-border-width: 1 0 0 0;
-    -fx-background-radius: 0 0 13px 13px;
 }
 
 .card-action-btn {
@@ -508,37 +348,6 @@
     -fx-text-fill: -color-fg-default;
 }
 
-/* Breadcrumb */
-.breadcrumb-container {
-    -fx-alignment: CENTER_LEFT;
-    -fx-spacing: 6;
-}
-
-.breadcrumb-item {
-    -fx-font-size: 13px;
-    -fx-text-fill: -color-fg-muted;
-    -fx-cursor: hand;
-    -fx-background-color: transparent;
-    -fx-padding: 4 6;
-    -fx-background-radius: 6px;
-}
-
-.breadcrumb-item:hover {
-    -fx-text-fill: -color-accent-emphasis;
-    -fx-background-color: -color-bg-subtle;
-}
-
-.breadcrumb-current {
-    -fx-font-size: 13px;
-    -fx-font-weight: 700;
-    -fx-text-fill: -color-fg-default;
-}
-
-.breadcrumb-separator {
-    -fx-text-fill: -color-border-default;
-    -fx-font-size: 12px;
-}
-
 /* Onglets du groupe / cours (Group Workspace TabPane) */
 .group-tab-pane,
 .course-tab-pane {
@@ -680,119 +489,6 @@
     -fx-border-radius: 4px;
 }
 
-/* Boutons de bascule Vue Liste / Grille */
-.view-toggle-group {
-    -fx-background-color: -color-bg-subtle;
-    -fx-border-color: -color-border-default;
-    -fx-border-width: 1px;
-    -fx-border-radius: 8px;
-    -fx-background-radius: 8px;
-    -fx-padding: 2px;
-}
-
-.view-toggle-btn {
-    -fx-background-color: transparent;
-    -fx-background-radius: 6px;
-    -fx-padding: 5 10 5 10;
-    -fx-cursor: hand;
-    -fx-text-fill: -color-fg-muted;
-}
-
-.view-toggle-btn:hover {
-    -fx-background-color: -color-bg-subtle;
-    -fx-text-fill: -color-fg-default;
-}
-
-.view-toggle-btn:selected {
-    -fx-background-color: -color-bg-default;
-    -fx-text-fill: -color-accent-emphasis;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.08), 4, 0, 0, 1);
-}
-
-.view-toggle-btn .ikonli-font-icon {
-    -fx-icon-color: -color-fg-muted;
-}
-
-.view-toggle-btn:selected .ikonli-font-icon {
-    -fx-icon-color: -color-accent-emphasis;
-}
-
-/* Cartes d'évaluation (Eval Cards) */
-.eval-card {
-    -fx-background-color: -color-bg-default;
-    -fx-border-color: -color-border-default;
-    -fx-border-width: 1px;
-    -fx-border-radius: 12px;
-    -fx-background-radius: 12px;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.05), 10, 0, 0, 2);
-    -fx-cursor: hand;
-    -fx-min-width: 300px;
-    -fx-pref-width: 320px;
-    -fx-max-width: 360px;
-    -fx-padding: 16px;
-}
-
-.eval-card:hover {
-    -fx-border-color: -color-accent-emphasis;
-    -fx-effect: dropshadow(gaussian, rgba(0, 79, 170, 0.16), 14, 0, 0, 4);
-    -fx-translate-y: -2px;
-}
-
-.eval-card-title {
-    -fx-font-size: 15px;
-    -fx-font-weight: 700;
-    -fx-text-fill: -color-fg-default;
-}
-
-.eval-card-meta {
-    -fx-font-size: 12px;
-    -fx-text-fill: -color-fg-muted;
-}
-
-.eval-card-badge {
-    -fx-font-size: 11px;
-    -fx-font-weight: 600;
-    -fx-padding: 2 8 2 8;
-    -fx-background-radius: 6px;
-}
-
-.eval-card-footer {
-    -fx-alignment: center-right;
-    -fx-padding: 0;
-}
-
-/* Sections de l'onglet Évaluations (Conception / Imprimés) */
-.eval-section-title {
-    -fx-font-size: 14px;
-    -fx-font-weight: 700;
-    -fx-text-fill: -color-fg-default;
-}
-
-.eval-section-subtitle {
-    -fx-font-size: 12px;
-    -fx-text-fill: -color-fg-muted;
-}
-
-.eval-section-separator {
-    -fx-padding: 6 0 6 0;
-}
-
-.eval-section-separator .line {
-    -fx-border-color: -color-border-default;
-    -fx-border-width: 1 0 0 0;
-}
-
-.eval-section-empty {
-    -fx-background-color: -color-bg-default;
-    -fx-border-color: -color-border-muted;
-    -fx-border-style: dashed;
-    -fx-border-width: 1px;
-    -fx-border-radius: 10px;
-    -fx-background-radius: 10px;
-    -fx-padding: 16 20 16 20;
-    -fx-alignment: CENTER_LEFT;
-}
-
 /* Page Paramètres (Settings) */
 .settings-scroll {
     -fx-background-color: -color-bg-subtle;
@@ -852,3 +548,342 @@
 
 
 
+
+/* ============================================================================
+   Architecture 3 Colonnes inspirée de MarkNote (Rail Groupes | Évaluations | Workspace)
+   ============================================================================ */
+
+.pane-header {
+    -fx-min-height: 48px;
+    -fx-pref-height: 48px;
+    -fx-max-height: 48px;
+    -fx-border-color: transparent transparent -color-border-default transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.pane-icon-btn {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6px;
+    -fx-padding: 6px;
+    -fx-cursor: hand;
+    -fx-text-fill: -color-fg-muted;
+}
+
+.pane-icon-btn:hover {
+    -fx-background-color: rgba(0, 79, 170, 0.08);
+    -fx-text-fill: -color-fg-default;
+}
+
+/* --- Colonne 1 : Rail Groupes --- */
+.group-rail {
+    -fx-background-color: #eef2f7;
+    -fx-border-color: transparent #dce2ec transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.rail-header {
+    -fx-background-color: #eef2f7;
+}
+
+.rail-scroll {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-border-color: transparent;
+}
+
+.rail-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.rail-footer {
+    -fx-padding: 8 6 10 6;
+    -fx-border-color: #dce2ec transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+.rail-action-btn {
+    -fx-background-color: transparent;
+    -fx-background-radius: 8px;
+    -fx-min-width: 42px;
+    -fx-min-height: 36px;
+    -fx-cursor: hand;
+    -fx-text-fill: -color-fg-muted;
+}
+
+.rail-action-btn:hover {
+    -fx-background-color: rgba(0, 79, 170, 0.10);
+    -fx-text-fill: #004faa;
+}
+
+.rail-action-btn-active {
+    -fx-background-color: #cfe4fa;
+    -fx-text-fill: #004faa;
+}
+
+.group-rail-tile {
+    -fx-padding: 6 4 6 4;
+    -fx-background-radius: 10px;
+    -fx-cursor: hand;
+    -fx-alignment: center;
+    -fx-min-width: 64px;
+    -fx-max-width: 64px;
+}
+
+.group-rail-tile:hover {
+    -fx-background-color: rgba(0, 79, 170, 0.08);
+}
+
+.group-rail-tile-active {
+    -fx-background-color: #cde3fb;
+    -fx-border-color: #9dc6f5;
+    -fx-border-radius: 10px;
+    -fx-border-width: 1px;
+}
+
+.group-rail-avatar {
+    -fx-min-width: 36px;
+    -fx-min-height: 36px;
+    -fx-max-width: 36px;
+    -fx-max-height: 36px;
+    -fx-background-radius: 9px;
+    -fx-alignment: center;
+}
+
+.group-rail-avatar-letter {
+    -fx-font-size: 14px;
+    -fx-font-weight: 800;
+    -fx-text-fill: white;
+}
+
+.group-rail-label {
+    -fx-font-size: 10.5px;
+    -fx-font-weight: 600;
+    -fx-text-fill: #374151;
+    -fx-max-width: 60px;
+    -fx-alignment: center;
+}
+
+.group-rail-tile-active .group-rail-label {
+    -fx-text-fill: #003d85;
+    -fx-font-weight: 700;
+}
+
+/* --- Colonne 2 : Liste Étudiants & Évaluations --- */
+.eval-sidebar {
+    -fx-background-color: #f6f8fb;
+    -fx-border-color: transparent #dce2ec transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.sidebar-header {
+    -fx-background-color: #f6f8fb;
+    -fx-padding: 0 8 0 8;
+}
+
+.sidebar-group-title {
+    -fx-font-size: 13.5px;
+    -fx-font-weight: 700;
+    -fx-text-fill: -color-fg-default;
+    -fx-padding: 0 4 0 4;
+}
+
+.sidebar-search-box {
+    -fx-padding: 6 8 4 8;
+    -fx-background-color: #f6f8fb;
+}
+
+.sidebar-search-field {
+    -fx-font-size: 12px;
+    -fx-padding: 5 8 5 8;
+    -fx-background-radius: 6px;
+}
+
+.sidebar-students-item {
+    -fx-padding: 9 10 9 10;
+    -fx-background-radius: 8px;
+    -fx-cursor: hand;
+    -fx-background-color: transparent;
+}
+
+.sidebar-students-item:hover {
+    -fx-background-color: rgba(0, 79, 170, 0.07);
+}
+
+.sidebar-students-item-active {
+    -fx-background-color: #cde3fb;
+}
+
+.sidebar-students-icon {
+    -fx-icon-color: #424753;
+}
+
+.sidebar-students-item-active .sidebar-students-icon {
+    -fx-icon-color: #004faa;
+}
+
+.sidebar-count-pill {
+    -fx-background-color: #e2e8f0;
+    -fx-text-fill: #334155;
+    -fx-font-size: 11px;
+    -fx-font-weight: 700;
+    -fx-padding: 1 7 1 7;
+    -fx-background-radius: 99px;
+}
+
+.sidebar-students-item-active .sidebar-count-pill {
+    -fx-background-color: #004faa;
+    -fx-text-fill: white;
+}
+
+.sidebar-divider {
+    -fx-padding: 2 8 2 8;
+}
+
+.sidebar-divider .line {
+    -fx-border-color: #e2e8f0;
+    -fx-border-width: 1 0 0 0;
+}
+
+.sidebar-scroll {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-border-color: transparent;
+}
+
+.sidebar-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.sidebar-section-header {
+    -fx-padding: 4 6 2 6;
+}
+
+.sidebar-section-title {
+    -fx-font-size: 10.5px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #64748b;
+}
+
+.sidebar-section-badge-amber {
+    -fx-background-color: #fef3c7;
+    -fx-text-fill: #b45309;
+    -fx-font-size: 10px;
+    -fx-font-weight: 700;
+    -fx-padding: 1 6 1 6;
+    -fx-background-radius: 99px;
+}
+
+.sidebar-section-badge-green {
+    -fx-background-color: #dcfce7;
+    -fx-text-fill: #15803d;
+    -fx-font-size: 10px;
+    -fx-font-weight: 700;
+    -fx-padding: 1 6 1 6;
+    -fx-background-radius: 99px;
+}
+
+.eval-list-item {
+    -fx-padding: 8 8 8 10;
+    -fx-background-radius: 8px;
+    -fx-cursor: hand;
+    -fx-background-color: transparent;
+}
+
+.eval-list-item:hover {
+    -fx-background-color: rgba(0, 79, 170, 0.06);
+}
+
+.eval-list-item-active {
+    -fx-background-color: #cde3fb;
+}
+
+.sidebar-item-title {
+    -fx-font-size: 12.5px;
+    -fx-font-weight: 600;
+    -fx-text-fill: -color-fg-default;
+}
+
+.eval-list-item-active .sidebar-item-title,
+.sidebar-students-item-active .sidebar-item-title {
+    -fx-text-fill: #003d85;
+    -fx-font-weight: 700;
+}
+
+.sidebar-item-subtitle {
+    -fx-font-size: 10.5px;
+    -fx-text-fill: #64748b;
+}
+
+.eval-list-item-active .sidebar-item-subtitle {
+    -fx-text-fill: #1d4e89;
+}
+
+.sidebar-item-menu-btn {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6px;
+    -fx-padding: 4px;
+    -fx-cursor: hand;
+    -fx-opacity: 0.65;
+}
+
+.sidebar-item-menu-btn:hover {
+    -fx-background-color: rgba(0, 0, 0, 0.08);
+    -fx-opacity: 1.0;
+}
+
+.sidebar-empty-box {
+    -fx-padding: 28 16 28 16;
+}
+
+.sidebar-empty-label {
+    -fx-font-size: 12px;
+    -fx-text-fill: #64748b;
+    -fx-text-alignment: center;
+}
+
+.sidebar-footer {
+    -fx-min-height: 28px;
+    -fx-pref-height: 28px;
+    -fx-padding: 0 12 0 12;
+    -fx-background-color: #f6f8fb;
+    -fx-border-color: #dce2ec transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+.sidebar-footer-label {
+    -fx-font-size: 11px;
+    -fx-text-fill: #64748b;
+}
+
+/* --- Colonne 3 : Espace Principal --- */
+.workspace-pane {
+    -fx-background-color: -color-bg-default;
+}
+
+.workspace-header {
+    -fx-background-color: -color-bg-default;
+    -fx-padding: 0 16 0 16;
+}
+
+.workspace-header-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: 700;
+    -fx-text-fill: -color-fg-default;
+}
+
+.workspace-header-subtitle {
+    -fx-font-size: 11px;
+    -fx-text-fill: -color-fg-muted;
+}
+
+.workspace-state-badge {
+    -fx-font-size: 11px;
+    -fx-font-weight: 700;
+    -fx-padding: 3 10 3 10;
+    -fx-background-radius: 99px;
+}
+
+.welcome-pane {
+    -fx-background-color: #f7f9ff;
+    -fx-padding: 40;
+}

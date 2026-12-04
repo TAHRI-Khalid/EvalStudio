@@ -51,15 +51,18 @@ public class StudentsViewController implements Initializable {
 
     private final GroupService groupService;
     private final NotificationService notificationService;
+    private final MainLayoutController mainLayoutController;
 
     private final ObservableList<Enrollment> studentList = FXCollections.observableArrayList();
     private final List<Enrollment> fullStudentList = new ArrayList<>();
     private Group currentGroup;
 
     public StudentsViewController(GroupService groupService,
-                                  NotificationService notificationService) {
+                                  NotificationService notificationService,
+                                  MainLayoutController mainLayoutController) {
         this.groupService = groupService;
         this.notificationService = notificationService;
+        this.mainLayoutController = mainLayoutController;
     }
 
     @Override
@@ -228,6 +231,9 @@ public class StudentsViewController implements Initializable {
         fullStudentList.clear();
         fullStudentList.addAll(list);
         filterStudents(searchField != null ? searchField.getText() : null);
+        if (mainLayoutController != null) {
+            mainLayoutController.refreshStudentsCount(groupId);
+        }
     }
 
     private void filterStudents(String query) {

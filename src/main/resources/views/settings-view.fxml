@@ -15,7 +15,7 @@
             <VBox spacing="3" HBox.hgrow="ALWAYS">
                 <HBox alignment="CENTER_LEFT" spacing="10">
                     <Label text="Paramètres &amp; Environnement" styleClass="page-title"/>
-                    <Label fx:id="lblHeaderBadge" text="v0.2.0" styleClass="tag-badge"
+                    <Label fx:id="lblHeaderBadge" text="v0.3.0" styleClass="tag-badge"
                            style="-fx-background-color: -color-accent-subtle; -fx-text-fill: -color-accent-emphasis;"/>
                 </HBox>
                 <Label text="Configuration de l'application, gestion des données locales et diagnostic du système"
@@ -45,11 +45,6 @@
                 <Separator/>
 
                 <VBox spacing="10">
-                    <VBox spacing="4">
-                        <Label text="Vue par défaut : Évaluations" styleClass="settings-field-label"/>
-                        <ComboBox fx:id="comboEvalViewMode" maxWidth="Infinity"/>
-                    </VBox>
-
                     <VBox spacing="4">
                         <Label text="Dossier d'export par défaut (Excel, PVs)" styleClass="settings-field-label"/>
                         <HBox spacing="8" alignment="CENTER_LEFT">

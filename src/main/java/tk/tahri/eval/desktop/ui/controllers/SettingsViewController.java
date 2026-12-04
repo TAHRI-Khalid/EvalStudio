@@ -1,12 +1,10 @@
 package tk.tahri.eval.desktop.ui.controllers;
 
-import javafx.collections.FXCollections;
 import javafx.concurrent.Task;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.TextField;
@@ -37,13 +35,9 @@ public class SettingsViewController implements Initializable {
 
     private static final Logger log = LoggerFactory.getLogger(SettingsViewController.class);
 
-    private static final String MODE_GRID = "Affichage en Cartes (Grille)";
-    private static final String MODE_LIST = "Affichage en Liste (Tableau)";
-
     @FXML private Label lblHeaderBadge;
 
-    // Préférences d'affichage & exports
-    @FXML private ComboBox<String> comboEvalViewMode;
+    // Préférences d'exports
     @FXML private TextField txtExportDir;
 
     // Base de données locale H2 & Sauvegardes
@@ -103,18 +97,6 @@ public class SettingsViewController implements Initializable {
     }
 
     private void setupPreferencesSection() {
-        if (comboEvalViewMode != null) {
-            comboEvalViewMode.setItems(FXCollections.observableArrayList(MODE_GRID, MODE_LIST));
-            boolean isGrid = (appPreferences.getEvaluationsViewMode() == AppPreferences.ViewMode.GRID);
-            comboEvalViewMode.setValue(isGrid ? MODE_GRID : MODE_LIST);
-            comboEvalViewMode.valueProperty().addListener((obs, oldVal, newVal) -> {
-                if (newVal != null) {
-                    AppPreferences.ViewMode mode = newVal.equals(MODE_GRID) ? AppPreferences.ViewMode.GRID : AppPreferences.ViewMode.LIST;
-                    appPreferences.setEvaluationsViewMode(mode);
-                }
-            });
-        }
-
         if (txtExportDir != null) {
             txtExportDir.setText(appPreferences.getExportDirectory());
         }

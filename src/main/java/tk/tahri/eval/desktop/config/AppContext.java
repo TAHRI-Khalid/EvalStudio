@@ -29,9 +29,6 @@ import tk.tahri.eval.desktop.service.StudentExcelService;
 import tk.tahri.eval.desktop.ui.NotificationService;
 import tk.tahri.eval.desktop.ui.controllers.CorrectionViewController;
 import tk.tahri.eval.desktop.ui.controllers.EvaluationBuilderController;
-import tk.tahri.eval.desktop.ui.controllers.EvaluationsViewController;
-import tk.tahri.eval.desktop.ui.controllers.GroupWorkspaceViewController;
-import tk.tahri.eval.desktop.ui.controllers.GroupsViewController;
 import tk.tahri.eval.desktop.ui.controllers.MainLayoutController;
 import tk.tahri.eval.desktop.ui.controllers.PdfViewerController;
 import tk.tahri.eval.desktop.ui.controllers.SettingsViewController;
@@ -110,14 +107,10 @@ public class AppContext implements AutoCloseable {
         BackupService backupService = new BackupService(databaseManager, groupRepository, objectMapper);
 
         // Contrôleurs UI (MainLayoutController instancié en premier : aucune dépendance circulaire)
-        MainLayoutController mainLayoutController = new MainLayoutController(this, groupService, notificationService);
-        GroupWorkspaceViewController groupWorkspaceViewController = new GroupWorkspaceViewController(this, mainLayoutController);
-        GroupsViewController groupsViewController = new GroupsViewController(
-                groupService, notificationService, mainLayoutController, imageStorageService);
+        MainLayoutController mainLayoutController = new MainLayoutController(
+                this, groupService, evaluationService, documentService, imageStorageService, notificationService);
         StudentsViewController studentsViewController = new StudentsViewController(
-                groupService, notificationService);
-        EvaluationsViewController evaluationsViewController = new EvaluationsViewController(
-                groupService, evaluationService, documentService, notificationService, appPreferences, mainLayoutController);
+                groupService, notificationService, mainLayoutController);
         EvaluationBuilderController evaluationBuilderController = new EvaluationBuilderController(
                 evaluationService, groupService, documentService, documentProcessingService,
                 notificationService, mainLayoutController, imageStorageService, questionExcelService);
@@ -130,10 +123,7 @@ public class AppContext implements AutoCloseable {
 
         this.controllers = Map.of(
                 MainLayoutController.class, mainLayoutController,
-                GroupWorkspaceViewController.class, groupWorkspaceViewController,
-                GroupsViewController.class, groupsViewController,
                 StudentsViewController.class, studentsViewController,
-                EvaluationsViewController.class, evaluationsViewController,
                 EvaluationBuilderController.class, evaluationBuilderController,
                 CorrectionViewController.class, correctionViewController,
                 PdfViewerController.class, pdfViewerController,
